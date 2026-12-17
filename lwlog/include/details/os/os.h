@@ -19,10 +19,13 @@ namespace lwlog::details::os
 	std::uint64_t get_thread_id();
 	std::uint64_t get_process_id();
 
+    std::uint64_t cached_thread_id();
+    std::uint64_t cached_process_id();
+
 	struct execution_context
 	{
-		std::uint64_t thread_id{ get_thread_id() };
-		std::uint64_t process_id{ get_process_id() };
+		std::uint64_t thread_id{ cached_thread_id() };
+		std::uint64_t process_id{ cached_process_id() };
 	};
 
 	void set_thread_affinity(std::uint64_t affinity_mask);

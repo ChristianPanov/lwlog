@@ -1,3 +1,4 @@
+#include "os.h"
 #pragma once
 
 namespace lwlog::details::os
@@ -27,6 +28,18 @@ namespace lwlog::details::os
 				return static_cast<std::uint64_t>(::getpid());
 		#endif
 	}
+
+	std::uint64_t cached_thread_id()
+	{
+        thread_local const auto thread_id{ get_thread_id() };
+        return thread_id;
+	}
+
+    std::uint64_t cached_process_id()
+    {
+        static const auto process_id{ get_process_id() };
+        return process_id;
+    }
 
 	inline void set_thread_affinity(std::uint64_t affinity_mask)
 	{
