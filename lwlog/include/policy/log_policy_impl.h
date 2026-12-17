@@ -6,22 +6,20 @@ namespace lwlog
     void synchronous_policy::log(backend<BufferLimits, ConcurrencyModelPolicy>& backend, 
         std::string_view message, level log_level, const details::source_meta& meta, Args&&... args)
     {
-        backend.message_buffer.reset();
+        if constexpr (sizeof...(args) != 0)
+        {
+            backend.message_buffer.reset();
 
-        if constexpr (sizeof...(args) == 0)
-        {
-            backend.message_buffer.append(message);
-        }
-        else
-        {
             details::log_args::captured_args<BufferLimits> captured_args;
             captured_args.capture(std::forward<Args>(args)...);
 
-            details::fmt::format_args_typed<BufferLimits>(backend.message_buffer, message, 
+            details::fmt::format_args_typed<BufferLimits>(backend.message_buffer, message,
                 captured_args, captured_args.count());
+
+            message = backend.message_buffer.data();
         }
 
-        const details::record record{ backend.message_buffer.data(), log_level, meta, 
+        const details::record record{ message, log_level, meta,
             backend.topics, backend.topics.topic_index() 
         };
 
@@ -37,12 +35,9 @@ namespace lwlog
     template<typename BufferLimits, typename ConcurrencyModelPolicy>
     void synchronous_policy::log(backend<BufferLimits, ConcurrencyModelPolicy>& backend, std::string_view message)
     {
-        backend.message_buffer.reset();
-        backend.message_buffer.append(message);
-
         for (const auto& sink : backend.sink_storage)
         {
-            sink->sink_it(backend.message_buffer.c_str());
+            sink->sink_it(message);
         }
     }
 
@@ -85,22 +80,20 @@ namespace lwlog
         backend<BufferLimits, ConcurrencyModelPolicy>& backend, 
         const queue_item_t<BufferLimits, ConcurrencyModelPolicy>& item)
     {
-        backend.message_buffer.reset();
+        std::string_view message{ item.message };
+        const auto arg_count{ item.captured_args.count() };
 
-        if (item.captured_args.count() == 0)
+        if (arg_count != 0)
         {
-            backend.message_buffer.append(item.message);
-        }
-        else
-        {
-            details::fmt::format_args_typed<BufferLimits>(backend.message_buffer, item.message, item.captured_args, item.captured_args.count());
+            backend.message_buffer.reset();
+            details::fmt::format_args_typed<BufferLimits>(backend.message_buffer, message, item.captured_args, arg_count);
+
+            message = backend.message_buffer.data();
         }
 
         if (item.meta.is_initialized())
         {
-            const details::record record{ backend.message_buffer.data(), 
-                item.log_level, item.meta, backend.topics, item.topic_index 
-            };
+            const details::record record{ message, item.log_level, item.meta, backend.topics, item.topic_index };
 
             for (const auto& sink : backend.sink_storage)
             {
@@ -114,7 +107,7 @@ namespace lwlog
         {
             for (const auto& sink : backend.sink_storage)
             {
-                sink->sink_it(backend.message_buffer.c_str());
+                sink->sink_it(message);
             }
         }
     }
