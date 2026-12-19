@@ -29,13 +29,13 @@ namespace lwlog::details::os
 		#endif
 	}
 
-	std::uint64_t cached_thread_id()
+	inline std::uint64_t cached_thread_id()
 	{
         thread_local const auto thread_id{ get_thread_id() };
         return thread_id;
 	}
 
-    std::uint64_t cached_process_id()
+    inline std::uint64_t cached_process_id()
     {
         static const auto process_id{ get_process_id() };
         return process_id;
