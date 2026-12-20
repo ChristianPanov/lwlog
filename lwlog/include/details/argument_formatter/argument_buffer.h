@@ -37,9 +37,9 @@ namespace lwlog::details::log_args
         void encode_string(const char* str, std::size_t size);
 
     private:
-        std::uint8_t m_data[Capacity];
         std::uint16_t m_size{ 0 };
         std::uint8_t m_count{ 0 };
+        std::uint8_t m_data[Capacity];
     };
 
     template<typename BufferLimits>

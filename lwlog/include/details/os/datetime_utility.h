@@ -26,10 +26,10 @@ namespace lwlog::details::os::datetime
 	inline const std::int32_t cached_timezone_offset_minutes = []() -> std::int32_t {
 		#ifdef LWLOG_LOCALTIME
             #ifdef _WIN32
-                ::TIME_ZONE_INFORMATION time_zone_info{};
+                ::TIME_ZONE_INFORMATION time_zone_info;
                 const ::DWORD time_zone_id{ ::GetTimeZoneInformation(&time_zone_info) };
 
-                ::LONG bias_minutes = time_zone_info.Bias;
+                ::LONG bias_minutes{ time_zone_info.Bias };
 
                 if (time_zone_id == TIME_ZONE_ID_DAYLIGHT)
                 {
@@ -44,7 +44,7 @@ namespace lwlog::details::os::datetime
             #else
                 const ::time_t now_seconds{ ::time(nullptr) };
 
-                ::tm local_time{};
+                ::tm local_time;
                 if (::localtime_r(&now_seconds, &local_time) == nullptr)
                 {
                     return 0;
@@ -52,7 +52,7 @@ namespace lwlog::details::os::datetime
                 #if defined(__GLIBC__) || defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
                     return static_cast<std::int32_t>(local_time.tm_gmtoff / 60);
                 #else
-                    ::tm utc_time{};
+                    ::tm utc_time;
                     if (::gmtime_r(&now_seconds, &utc_time) == nullptr)
                     {
                         return 0;
