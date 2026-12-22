@@ -13,6 +13,8 @@ message("Adding source files")
 set(LWLOG_SOURCE_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/lwlog/include/details/topic_registry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/lwlog/include/details/os/time_point.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/lwlog/include/details/os/async_clock.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/lwlog/include/details/os/clock_platform.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/lwlog/include/details/pattern/pattern_instruction.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/lwlog/include/details/pattern/custom_field.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/lwlog/include/details/pattern/compiler/parser.cpp
