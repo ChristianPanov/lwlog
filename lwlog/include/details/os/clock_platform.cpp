@@ -147,10 +147,10 @@ namespace lwlog::details::os::clock_platform
 
     std::uint64_t read_wall_ticks()
     {
-        return time_point::query_raw_timestamp().unix_nanoseconds;
+        return time_point::query_system_timestamp().unix_nanoseconds;
     }
 
-    raw_timestamp from_wall_ticks(std::uint64_t wall_ticks)
+    system_timestamp from_wall_ticks(std::uint64_t wall_ticks)
     {
         return { wall_ticks };
     }

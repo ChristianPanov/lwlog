@@ -173,7 +173,7 @@ namespace lwlog
     void asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::log(
         backend<BufferLimits, ConcurrencyModelPolicy>& backend, std::string_view message)
     {
-        backend.queue.enqueue(details::source_meta{}, message, level{}, std::uint8_t{}, details::os::queued_timestamp{}, std::uint64_t{});
+        backend.queue.enqueue(details::source_meta{}, message, level{}, std::uint8_t{}, details::os::async_timestamp{}, std::uint64_t{});
     }
 
     template<typename OverflowPolicy, std::size_t Capacity, std::uint64_t ThreadAffinity>

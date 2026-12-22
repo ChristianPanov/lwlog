@@ -1,6 +1,7 @@
 #include "async_clock.h"
 
 #include <chrono>
+#include <cmath>
 #include <limits>
 #include <thread>
 
