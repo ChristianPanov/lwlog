@@ -4,7 +4,7 @@
 	#include "details/windows_lightweight.h"
 #endif
 
-namespace lwlog::details::terminal
+namespace lwlog::details::os::terminal
 {
 	inline bool are_colors_supported()
 	{
@@ -12,8 +12,7 @@ namespace lwlog::details::terminal
 			const ::HANDLE handle{ ::GetStdHandle(STD_OUTPUT_HANDLE) };
 			::DWORD mode{};
 
-			return ::GetConsoleMode(handle, &mode) &&
-				(mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+			return ::GetConsoleMode(handle, &mode) && (mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING);
 		#else
 			return true;
 		#endif

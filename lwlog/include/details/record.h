@@ -12,7 +12,7 @@ namespace lwlog::details
 		record() = default;
 		record(std::string_view message, level log_level, const source_meta& meta,
 			const topic_registry& topics, std::uint8_t topic_index, 
-			os::raw_timestamp timestamp = os::time_point::query_raw_timestamp(), 
+			os::system_timestamp timestamp = os::time_point::query_system_timestamp(), 
 			std::uint64_t thread_id = os::cached_thread_id())
 			: message{ message }
 			, log_level{ log_level }

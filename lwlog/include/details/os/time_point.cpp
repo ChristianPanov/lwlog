@@ -3,10 +3,10 @@
 namespace lwlog::details::os
 {
     time_point::time_point()
-        : time_point(query_raw_timestamp())
+        : time_point(query_system_timestamp())
     {}
 
-    time_point::time_point(raw_timestamp timestamp)
+    time_point::time_point(system_timestamp timestamp)
     {
         #if _WIN32
             const auto ticks{ (static_cast<std::uint64_t>(timestamp.file_time.dwHighDateTime) << 32) 
@@ -41,10 +41,10 @@ namespace lwlog::details::os
         second = cache.second;
     }
 
-    raw_timestamp time_point::query_raw_timestamp()
+    system_timestamp time_point::query_system_timestamp()
     {
         #ifdef _WIN32
-            raw_timestamp timestamp;
+        system_timestamp timestamp;
             ::GetSystemTimePreciseAsFileTime(&timestamp.file_time);
 
             return timestamp;

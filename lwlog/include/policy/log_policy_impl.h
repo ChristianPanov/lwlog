@@ -47,7 +47,7 @@ namespace lwlog
         queue_item() = default;
         template<typename... Args>
         queue_item(const details::source_meta& meta, std::string_view message, level log_level,
-            std::uint8_t topic_index, details::os::raw_timestamp timestamp, std::uint64_t thread_id, Args&&... args);
+            std::uint8_t topic_index, details::os::async_timestamp timestamp, std::uint64_t thread_id, Args&&... args);
 
         details::source_meta meta;
         std::string_view message;
@@ -55,7 +55,7 @@ namespace lwlog
 
         std::uint8_t topic_index{ 0 };
 
-        details::os::raw_timestamp timestamp;
+        details::os::async_timestamp timestamp;
         std::uint64_t thread_id;
 
         details::log_args::captured_args<BufferLimits> captured_args;
@@ -67,7 +67,7 @@ namespace lwlog
     asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::backend<
         BufferLimits, ConcurrencyModelPolicy>::queue_item::queue_item(const details::source_meta& meta, 
             std::string_view message, level log_level, std::uint8_t topic_index, 
-            details::os::raw_timestamp timestamp, std::uint64_t thread_id, Args&&... args)
+            details::os::async_timestamp timestamp, std::uint64_t thread_id, Args&&... args)
         : meta{ meta }
         , message{ message }
         , log_level{ log_level }
@@ -98,7 +98,7 @@ namespace lwlog
         if (item.meta.is_initialized())
         {
             const details::record record{ message, item.log_level, item.meta, backend.topics, item.topic_index, 
-                item.timestamp, item.thread_id };
+                backend.clock.to_system_timestamp(item.timestamp), item.thread_id };
 
             for (const auto& sink : backend.sink_storage)
             {
@@ -162,7 +162,7 @@ namespace lwlog
     void asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::log(backend<BufferLimits, ConcurrencyModelPolicy>& backend, 
         std::string_view message, level log_level, const details::source_meta& meta, Args&&... args)
     {
-        const auto timestamp{ details::os::time_point::query_raw_timestamp() };
+        const auto timestamp{ backend.clock.capture() };
         const auto thread_id{ details::os::cached_thread_id() };
 
         backend.queue.enqueue(meta, message, log_level, backend.topics.topic_index(), timestamp, thread_id, std::forward<Args>(args)...);
@@ -173,7 +173,7 @@ namespace lwlog
     void asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::log(
         backend<BufferLimits, ConcurrencyModelPolicy>& backend, std::string_view message)
     {
-        backend.queue.enqueue(details::source_meta{}, message, level{}, std::uint8_t{}, details::os::raw_timestamp{}, std::uint64_t{});
+        backend.queue.enqueue(details::source_meta{}, message, level{}, std::uint8_t{}, details::os::queued_timestamp{}, std::uint64_t{});
     }
 
     template<typename OverflowPolicy, std::size_t Capacity, std::uint64_t ThreadAffinity>

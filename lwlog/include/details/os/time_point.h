@@ -5,14 +5,14 @@
 #include "datetime_utility.h"
 
 #ifdef _WIN32
-#include "details/windows_lightweight.h"
+    #include "details/windows_lightweight.h"
 #else
-#include <time.h>
+    #include <time.h>
 #endif
 
 namespace lwlog::details::os
 {
-    struct raw_timestamp
+    struct system_timestamp
     {
         #ifdef _WIN32
             ::FILETIME file_time;
@@ -38,10 +38,10 @@ namespace lwlog::details::os
     {
     public:
         time_point();
-        explicit time_point(raw_timestamp timestamp);
+        explicit time_point(system_timestamp timestamp);
 
     public:
-        static raw_timestamp query_raw_timestamp();
+        static system_timestamp query_system_timestamp();
 
     public:
         std::uint16_t year{};

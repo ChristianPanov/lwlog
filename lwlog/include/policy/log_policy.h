@@ -6,6 +6,7 @@
 #include "details/source_meta.h"
 #include "details/topic_registry.h"
 #include "details/adaptive_waiter.h"
+#include "details/os/async_clock.h"
 
 #include "details/argument_formatter/argument_buffer.h"
 #include "details/argument_formatter/argument_format.h"
@@ -53,6 +54,8 @@ namespace lwlog
 
 			std::vector<sink_ptr> sink_storage;
 			details::topic_registry topics;
+
+			details::os::async_clock clock;
 
 			std::atomic_bool shutdown;
 			std::thread worker_thread;
