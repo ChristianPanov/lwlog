@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <charconv>
+#include <algorithm>
 
 namespace lwlog::details
 {
@@ -17,12 +18,16 @@ namespace lwlog::details
 
     private:
         void grow(std::size_t new_capacity);
+        void ensure_capacity(std::size_t additional_size);
 
     public:
         void append(const char* data, std::size_t size);
         void append(std::string_view data);
         void append(char ch);
         void append(char ch, std::size_t count);
+
+        template<typename T>
+        void append_number(T value);
 
         void reset();
 

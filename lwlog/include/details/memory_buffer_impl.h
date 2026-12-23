@@ -1,5 +1,6 @@
-#include "memory_buffer.h"
 #pragma once
+
+#include "memory_buffer.h"
 
 namespace lwlog::details
 {
@@ -24,6 +25,11 @@ namespace lwlog::details
     {
         char* const new_buffer{ new char[new_capacity] };
 
+        if (!new_buffer)
+        {
+            return;
+        }
+
         if (m_size > 0)
         {
             std::memcpy(new_buffer, m_buffer, m_size);
@@ -40,12 +46,30 @@ namespace lwlog::details
     }
 
     template<std::size_t Capacity>
+    void memory_buffer<Capacity>::ensure_capacity(std::size_t additional_size)
+    {
+        if (additional_size <= m_capacity - m_size)
+        {
+            return;
+        }
+
+        constexpr auto max_size{ (std::numeric_limits<std::size_t>::max)() };
+
+        if (additional_size > max_size - m_size)
+        {
+            return;
+        }
+
+        const auto required{ m_size + additional_size };
+        const auto expanded{ m_capacity > max_size - m_capacity / 2 ? max_size : m_capacity + m_capacity / 2 };
+
+        memory_buffer<Capacity>::grow((std::max)(required, expanded));
+    }
+
+    template<std::size_t Capacity>
     void memory_buffer<Capacity>::append(const char* data, std::size_t size)
     {
-        if (m_size + size > m_capacity)
-        {
-            memory_buffer<Capacity>::grow(static_cast<std::size_t>(m_capacity * 1.5f));
-        }
+        memory_buffer<Capacity>::ensure_capacity(size);
 
         std::memcpy(m_buffer + m_size, data, size);
         m_size += size;
@@ -60,10 +84,7 @@ namespace lwlog::details
     template<std::size_t Capacity>
     void memory_buffer<Capacity>::append(char ch)
     {
-        if (m_size + 1 > m_capacity)
-        {
-            memory_buffer<Capacity>::grow(static_cast<std::size_t>(m_capacity * 1.5f));
-        }
+        memory_buffer<Capacity>::ensure_capacity(1);
 
         m_buffer[m_size++] = ch;
     }
@@ -71,13 +92,41 @@ namespace lwlog::details
     template<std::size_t Capacity>
     void memory_buffer<Capacity>::append(char ch, std::size_t count)
     {
-        if (m_size + count > m_capacity)
-        {
-            memory_buffer<Capacity>::grow(static_cast<std::size_t>(m_capacity * 1.5f));
-        }
+        memory_buffer<Capacity>::ensure_capacity(count);
 
         std::memset(m_buffer + m_size, ch, count);
         m_size += count;
+    }
+
+    template<std::size_t Capacity>
+    template<typename T>
+    void memory_buffer<Capacity>::append_number(T value)
+    {
+        static_assert(std::is_arithmetic_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T, char>);
+
+        std::to_chars_result result;
+
+        if constexpr (std::is_integral_v<T>)
+        {
+            constexpr std::size_t max_digits{ std::numeric_limits<T>::digits10 + 1 + std::is_signed_v<T> };
+            memory_buffer<Capacity>::ensure_capacity(max_digits);
+
+            result = std::to_chars(m_buffer + m_size, m_buffer + m_capacity, value);
+        }
+        else if constexpr (std::is_floating_point_v<T>)
+        {
+            constexpr std::size_t max_chars{ std::numeric_limits<T>::max_digits10 + 8 };
+            memory_buffer<Capacity>::ensure_capacity(max_chars);
+
+            result = std::to_chars(m_buffer + m_size, m_buffer + m_capacity, value, std::chars_format::general);
+        }
+
+        if (result.ec != std::errc{})
+        {
+            return;
+        }
+
+        m_size = static_cast<std::size_t>(result.ptr - m_buffer);
     }
 
     template<std::size_t Capacity>
@@ -101,10 +150,9 @@ namespace lwlog::details
     template<std::size_t Capacity>
     const char* memory_buffer<Capacity>::c_str()
     {
-        if (m_size < m_capacity)
-        {
-            m_buffer[m_size] = '\0';
-        }
+        memory_buffer<Capacity>::ensure_capacity(1);
+
+        m_buffer[m_size] = '\0';
 
         return m_buffer;
     }

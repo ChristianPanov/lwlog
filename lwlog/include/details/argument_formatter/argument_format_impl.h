@@ -24,37 +24,25 @@ namespace lwlog::details::fmt
         case log_args::argument_type::int64:
         {
             const std::int64_t value{ args.template decode_scalar<std::int64_t>(cursor) };
-
-            char buffer[24];
-            const auto result{ std::to_chars(buffer, buffer + sizeof(buffer), value) };
-            out.append(buffer, static_cast<std::size_t>(result.ptr - buffer));
+            out.append_number(value);
             break;
         }
         case log_args::argument_type::uint64:
         {
             const std::uint64_t value{ args.template decode_scalar<std::uint64_t>(cursor) };
-
-            char buffer[24];
-            const auto result{ std::to_chars(buffer, buffer + sizeof(buffer), value) };
-            out.append(buffer, static_cast<std::size_t>(result.ptr - buffer));
+            out.append_number(value);
             break;
         }
         case log_args::argument_type::f32:
         {
             const float value{ args.template decode_scalar<float>(cursor) };
-
-            char buffer[32];
-            const auto result{ std::to_chars(buffer, buffer + sizeof(buffer), value) };
-            out.append(buffer, static_cast<std::size_t>(result.ptr - buffer));
+            out.append_number(value);
             break;
         }
         case log_args::argument_type::f64:
         {
             const double value{ args.template decode_scalar<double>(cursor) };
-
-            char buffer[32];
-            const auto result{ std::to_chars(buffer, buffer + sizeof(buffer), value) };
-            out.append(buffer, static_cast<std::size_t>(result.ptr - buffer));
+            out.append_number(value);
             break;
         }
         case log_args::argument_type::string:
