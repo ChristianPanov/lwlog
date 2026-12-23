@@ -3,100 +3,121 @@ name: Static Analysis
 on:
   workflow_dispatch:
   push:
-    branches: [ "master", "experimental" ]
+    branches: [master, experimental]
   pull_request:
-    branches: [ "master", "experimental" ]
 
-env:
-  BUILD_TYPE: Release
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  cppcheck:
-    runs-on: ubuntu-latest
+  analyze:
+    name: ${{ matrix.tool }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tool: cppcheck
+            package: cppcheck
+          - tool: clang-tidy
+            package: clang-tidy-18
+
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-    - name: Run Cppcheck
-      run: |
-        sudo apt-get install -y cppcheck
-        cppcheck --enable=all --inconclusive --force --language=c++ --file-list=<(find lwlog/include/ -name "*.cpp" -o -name "*.h") &> \
-        "${{ runner.workspace }}/cppcheck.txt"
-      continue-on-error: true
+      - name: Install analyzer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.package }}
 
-    - name: Upload Cppcheck Results
-      uses: actions/upload-artifact@v4
-      with:
-        name: cppcheck_results
-        path: "${{ runner.workspace }}/cppcheck.txt"
+      - name: Generate compilation database
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_STANDARD=17 \
+            -DCMAKE_CXX_STANDARD_REQUIRED=ON \
+            -DCMAKE_CXX_EXTENSIONS=OFF \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          test -s build/compile_commands.json
 
-  clang-tidy:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
+      - name: Run Cppcheck
+        if: matrix.tool == 'cppcheck'
+        run: |
+          cppcheck --project=build/compile_commands.json \
+            --std=c++17 \
+            --error-exitcode=1 \
+            -j "$(nproc)" 2>&1 | tee cppcheck.txt
 
-    - name: Install Dependencies
-      run: sudo apt-get install -y build-essential cmake
+      - name: Run Clang-Tidy
+        if: matrix.tool == 'clang-tidy'
+        run: |
+          run-clang-tidy-18 -p build \
+            -clang-tidy-binary clang-tidy-18 \
+            -header-filter='(^|.*/)lwlog/include/.*' \
+            -warnings-as-errors='clang-analyzer-*' \
+            -j "$(nproc)" 2>&1 | tee clang-tidy.txt
 
-    - name: Create Build Environment
-      run: cmake -E make_directory "${{runner.workspace}}/build"
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ matrix.tool }}-report
+          path: ${{ matrix.tool }}.txt
+          retention-days: 14
+          if-no-files-found: warn
 
-    - name: Generate compile_commands.json
-      run: |
-        mkdir -p build
-        cd build
-        cmake .. -DCMAKE_EXPORT_COMPILE_COMMANDS=1
-
-    - name: Run Clang-Tidy
-      run: |
-        sudo apt-get install -y clang-tidy
-        find lwlog/include/ -name "*.cpp" -o -name "*.h" | xargs clang-tidy -p=build/compile_commands.json &> \
-        "${{ runner.workspace }}/clang-tidy.txt"
-      continue-on-error: true
-
-    - name: Upload Clang-Tidy Results
-      uses: actions/upload-artifact@v4
-      with:
-        name: clangtidy_results
-        path: "${{ runner.workspace }}/clang-tidy.txt"
-
-  sonar-scanner:
-    runs-on: ubuntu-latest
+  sonar:
+    name: SonarQube Cloud
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
     env:
-      BUILD_WRAPPER_OUT_DIR: build_wrapper_output_directory
+      HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
+
     steps:
-    - uses: actions/checkout@v4
-      with:
-        fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-    - name: Install GCC
-      run: sudo apt-get install -y gcc g++
+      - name: Generate compilation database
+        if: env.HAS_SONAR_TOKEN == 'true'
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_STANDARD=17 \
+            -DCMAKE_CXX_STANDARD_REQUIRED=ON \
+            -DCMAKE_CXX_EXTENSIONS=OFF \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          test -s build/compile_commands.json
 
-    - name: Install sonar-scanner and build-wrapper
-      uses: SonarSource/sonarcloud-github-c-cpp@v3
-
-    - name: Create Build Environment
-      run: cmake -E make_directory "${{ runner.workspace }}/build"
-
-    - name: Configure GCC Build
-      working-directory: "${{ runner.workspace }}/build"
-      run: |
-          cmake -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} \
-                -DCMAKE_C_COMPILER=gcc \
-                -DCMAKE_CXX_COMPILER=g++ \
-                -DCMAKE_EXPORT_COMPILE_COMMANDS=1 "${{ github.workspace }}"
-
-    - name: Build with GCC (with build-wrapper)
-      working-directory: "${{ runner.workspace }}/build"
-      run: |
-        build-wrapper-linux-x86-64 --out-dir "${{ env.BUILD_WRAPPER_OUT_DIR }}" cmake --build . --config ${{ env.BUILD_TYPE }}
-          
-    - name: Run sonar-scanner
-      env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Scan lwlog
+        if: env.HAS_SONAR_TOKEN == 'true'
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079
+        env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      run: |
-          sonar-scanner \
-            -Dsonar.cfamily.compile-commands="${{ runner.workspace }}/build/compile_commands.json" \
-            -Dsonar.projectKey=ChristianPanov_lwlog \
-            -Dsonar.organization=christianpanov \
+        with:
+          args: >-
+            -Dsonar.projectKey=ChristianPanov_lwlog
+            -Dsonar.organization=christianpanov
             -Dsonar.sources=lwlog/include
+            -Dsonar.cfamily.compile-commands=build/compile_commands.json
+
+      - name: Explain skipped scan
+        if: env.HAS_SONAR_TOKEN != 'true'
+        run: echo "::notice::Skipping SonarQube Cloud because SONAR_TOKEN is unavailable."
