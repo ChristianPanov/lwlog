@@ -21,9 +21,45 @@ namespace lwlog::details::fmt
             out.append(args.template decode_scalar<char>(cursor));
             break;
         }
+        case log_args::argument_type::int8:
+        {
+            const std::int8_t value{ args.template decode_scalar<std::int8_t>(cursor) };
+            out.append_number(value);
+            break;
+        }
+        case log_args::argument_type::int16:
+        {
+            const std::int16_t value{ args.template decode_scalar<std::int16_t>(cursor) };
+            out.append_number(value);
+            break;
+        }
+        case log_args::argument_type::int32:
+        {
+            const std::int32_t value{ args.template decode_scalar<std::int32_t>(cursor) };
+            out.append_number(value);
+            break;
+        }
         case log_args::argument_type::int64:
         {
             const std::int64_t value{ args.template decode_scalar<std::int64_t>(cursor) };
+            out.append_number(value);
+            break;
+        }
+        case log_args::argument_type::uint8:
+        {
+            const std::uint8_t value{ args.template decode_scalar<std::uint8_t>(cursor) };
+            out.append_number(value);
+            break;
+        }
+        case log_args::argument_type::uint16:
+        {
+            const std::uint16_t value{ args.template decode_scalar<std::uint16_t>(cursor) };
+            out.append_number(value);
+            break;
+        }
+        case log_args::argument_type::uint32:
+        {
+            const std::uint32_t value{ args.template decode_scalar<std::uint32_t>(cursor) };
             out.append_number(value);
             break;
         }
