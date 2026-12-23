@@ -8,10 +8,20 @@ namespace lwlog::details::log_args
     {
         boolean,
         character,
+
+        int8,
+        int16,
+        int32,
         int64,
+
+        uint8,
+        uint16,
+        uint32,
         uint64,
+
         f32,
         f64,
+
         string
     };
 
@@ -30,6 +40,9 @@ namespace lwlog::details::log_args
         std::uint8_t count() const;
 
     private:
+        template<typename T>
+        static constexpr argument_type integer_type();
+
         template<typename T> 
         void encode(T&& value);
         template<typename T> 

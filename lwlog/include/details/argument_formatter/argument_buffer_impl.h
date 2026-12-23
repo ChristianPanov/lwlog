@@ -52,6 +52,33 @@ namespace lwlog::details::log_args
 
     template<std::size_t Capacity>
     template<typename T>
+    constexpr argument_type argument_buffer<Capacity>::integer_type()
+    {
+        static_assert(std::is_integral_v<T>);
+        static_assert(sizeof(T) == 1 || sizeof(T) == 2 || sizeof(T) == 4 || sizeof(T) == 8);
+
+        constexpr bool is_signed{ std::is_signed_v<T> };
+
+        if constexpr (sizeof(T) == 1)
+        {
+            return is_signed ? argument_type::int8 : argument_type::uint8;
+        }
+        else if constexpr (sizeof(T) == 2)
+        {
+            return is_signed ? argument_type::int16 : argument_type::uint16;
+        }
+        else if constexpr (sizeof(T) == 4)
+        {
+            return is_signed ? argument_type::int32 : argument_type::uint32;
+        }
+        else
+        {
+            return is_signed ? argument_type::int64 : argument_type::uint64;
+        }
+    }
+
+    template<std::size_t Capacity>
+    template<typename T>
     void argument_buffer<Capacity>::encode(T&& value)
     {
         using Type = std::decay_t<T>;
@@ -64,13 +91,9 @@ namespace lwlog::details::log_args
         {
             this->encode_scalar(argument_type::character, value);
         }
-        else if constexpr (std::is_integral_v<Type> && std::is_signed_v<Type>)
+        else if constexpr (std::is_integral_v<Type>)
         {
-            this->encode_scalar(argument_type::int64, static_cast<std::int64_t>(value));
-        }
-        else if constexpr (std::is_integral_v<Type> && std::is_unsigned_v<Type>)
-        {
-            this->encode_scalar(argument_type::uint64, static_cast<std::uint64_t>(value));
+            this->encode_scalar(argument_buffer<Capacity>::integer_type<Type>(), static_cast<std::int64_t>(value));
         }
         else if constexpr (std::is_same_v<Type, float>)
         {
