@@ -93,7 +93,7 @@ namespace lwlog::details::log_args
         }
         else if constexpr (std::is_integral_v<Type>)
         {
-            this->encode_scalar(argument_buffer<Capacity>::integer_type<Type>(), static_cast<std::int64_t>(value));
+            this->encode_scalar(argument_buffer<Capacity>::integer_type<Type>(), value);
         }
         else if constexpr (std::is_same_v<Type, float>)
         {
