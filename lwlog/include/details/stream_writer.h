@@ -18,6 +18,7 @@ namespace lwlog::details
 		std::filesystem::path& filesystem_path();
 
 	private:
+		std::unique_ptr<char[]> m_file_buffer;
 		std::FILE* m_stream{ nullptr };
 		std::filesystem::path m_path{};
 	};

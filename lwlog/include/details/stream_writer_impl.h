@@ -15,16 +15,18 @@ namespace lwlog::details
 	stream_writer<FlushPolicy>::stream_writer(std::string_view path)
 		: m_path{ path }
 	{
-		if (!std::filesystem::exists(m_path.parent_path()))
+		const auto parent{ m_path.parent_path() };
+		if (!parent.empty())
 		{
-			std::filesystem::create_directory(m_path.parent_path());
+			std::filesystem::create_directory(parent);
 		}
 
 		m_stream = std::fopen(m_path.string().data(), "a");
 
 		if (m_stream != nullptr)
 		{
-			std::setvbuf(m_stream, nullptr, _IOFBF, FlushPolicy::buffer_size);
+			m_file_buffer.reset(new char[FlushPolicy::buffer_size]);
+			std::setvbuf(m_stream, m_file_buffer.get(), _IOFBF, FlushPolicy::buffer_size);
 		}
 	}
 
