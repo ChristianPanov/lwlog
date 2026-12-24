@@ -1,802 +1,545 @@
-[![Windows](https://github.com/ChristianPanov/lwlog/actions/workflows/windows.yml/badge.svg?branch=master)](https://github.com/ChristianPanov/lwlog/actions/workflows/windows.yml)
-[![Linux](https://github.com/ChristianPanov/lwlog/actions/workflows/linux.yml/badge.svg)](https://github.com/ChristianPanov/lwlog/actions/workflows/linux.yml)
-[![macOS](https://github.com/ChristianPanov/lwlog/actions/workflows/macOS.yml/badge.svg)](https://github.com/ChristianPanov/lwlog/actions/workflows/macOS.yml)\
-[![Codacy Badge](https://api.codacy.com/project/badge/Grade/05f2384593ed49bbaa51fa2516793d99)](https://app.codacy.com/gh/ChristianPanov/lwlog?utm_source=github.com&utm_medium=referral&utm_content=ChristianPanov/lwlog&utm_campaign=Badge_Grade)
-[![CodeFactor](https://www.codefactor.io/repository/github/christianpanov/lwlog/badge)](https://www.codefactor.io/repository/github/christianpanov/lwlog)\
-[![SonarCloud](https://sonarcloud.io/images/project_badges/sonarcloud-black.svg)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)\
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
-[![Bugs](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=bugs)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
-[![Code Smells](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=code_smells)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
-[![Vulnerabilities](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=vulnerabilities)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)\
-[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
-[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
-[![Technical Debt](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=sqale_index)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
+# lwlog
 
-Very fast C++17 logging library
-# Install
-```bash
-git clone --recursive https://github.com/ChristianPanov/lwlog
+lwlog is a C++17 logging library for console, file and custom outputs. Each sink compiles its output pattern when you set it. You can format and write on the calling thread or hand that work to a background thread.
+
+[Build](#build-and-install) · [Loggers](#choosing-a-logger) · [Patterns](#formatting) · [Async logging](#asynchronous-logging) · [Sinks](#multiple-sinks) · [Custom fields](#custom-fields) · [Buffer sizes](#buffer-sizes) · [Benchmarks](#benchmarks)
+
+## Quick start
+
+Save this as `main.cpp`. The logger name, severity and message each have their own place in the output.
+
+```cpp
+#include <lwlog.h>
+
+int main()
+{
+    lwlog::console_logger log{"server"};
+    log.set_pattern("[{name}] [%l] %v");
+
+    log.info("Listening on port {}", 8080);
+    log.warning("Retry {} of {}", 2, 3);
+}
 ```
-## Installing the CMake Package
-
-```bash
-cmake -S . -B <build-directory> -DCMAKE_INSTALL_PREFIX=<installation-directory>
-cmake --build <build-directory> --target install --config Release
-```
-
-Example:
-
-```bash
-cmake -S . -B ./build -DCMAKE_INSTALL_PREFIX="./install"
-cmake --build ./build --target install --config Release
-```
-
-This installs ***lwlog*** into:
 
 ```text
-install/
-  include/
-    lwlog/
-  lib/
-  lib/cmake/lwlog_lib/
+[server] [info] Listening on port 8080
+[server] [warning] Retry 2 of 3
 ```
 
-## Linking lwlog to your project with CMake
+There are two formatting steps. The message uses `{}` to insert arguments in order. The sink pattern uses `%v` or `{message}` to place that message in the final line. Change the pattern once to change how every subsequent line looks.
 
-When configuring your own project, pass the ***lwlog*** installation directory through `CMAKE_PREFIX_PATH`:
+## Build and install
 
-```bash
-cmake -S . -B ./build -DCMAKE_PREFIX_PATH=<installation-directory>
-cmake --build ./build --config Release
+This guide covers the `pattern_compiler` branch. Use CMake 3.16 or newer and a C++17 compiler with standard library support for `std::filesystem` and floating-point `std::to_chars`. lwlog builds a static library. Its [CMake target](CMakeLists.txt) carries the include path and thread dependency.
+
+### Build the library and sandbox
+
+```sh
+git clone --branch pattern_compiler https://github.com/ChristianPanov/lwlog.git
+cd lwlog
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
 ```
 
-Then in your `CMakeLists.txt`:
+The [sandbox](Sandbox/Sandbox.cpp) demonstrates asynchronous console logging. Run `./build/lwlog_sandbox` with a single-configuration generator or `.\build\Release\lwlog_sandbox.exe` with Visual Studio.
+
+### Use a source checkout
+
+Put the checkout at `external/lwlog` in your application and place the quick start beside this `CMakeLists.txt`.
 
 ```cmake
+cmake_minimum_required(VERSION 3.16)
+project(example LANGUAGES CXX)
+
+add_subdirectory(external/lwlog EXCLUDE_FROM_ALL)
+add_executable(example main.cpp)
+target_link_libraries(example PRIVATE lwlog::lwlog_lib)
+```
+
+From your application's root directory, build the example.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
+```
+
+### Use an installed package
+
+From the lwlog checkout, install the build into a prefix of your choice.
+
+```sh
+cmake --install build --config Release --prefix "$PWD/install"
+```
+
+Set `LWLOG_PREFIX` to that absolute installation path when configuring the application. This example uses the default `include` install directory.
+
+```cmake
+cmake_minimum_required(VERSION 3.16)
+project(example LANGUAGES CXX)
+
+list(PREPEND CMAKE_PREFIX_PATH "${LWLOG_PREFIX}")
 find_package(lwlog_lib CONFIG REQUIRED)
 
-add_executable(MyExe main.cpp)
-target_link_libraries(MyExe PRIVATE lwlog::lwlog_lib)
+add_executable(example main.cpp)
+target_link_libraries(example PRIVATE lwlog::lwlog_lib)
+target_include_directories(example PRIVATE "${LWLOG_PREFIX}/include/lwlog")
 ```
 
-Then include ***lwlog*** headers like this:
+```sh
+cmake -S . -B build -DLWLOG_PREFIX=/absolute/path/to/lwlog/install -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+```
+
+The extra include directory lets `#include <lwlog.h>` and the library's internal includes resolve together. The installed target currently exports only the parent `include` directory. The source checkout already provides the right include path.
+
+## Choosing a logger
+
+The [convenience aliases](lwlog/include/lwlog.h) use the default buffer sizes and flush after each write. Use a string literal for the logger name. The logger stores a `std::string_view` and needs the name to stay alive. Keep the logger at a stable address because its sinks refer to the name field.
+
+| Destination | Synchronous | Asynchronous |
+| --- | --- | --- |
+| Standard output | `lwlog::console_logger` | `lwlog::async_console_logger` |
+| File | `lwlog::file_logger` | `lwlog::async_file_logger` |
+| Your choice of sinks | `lwlog::basic_logger<Sinks...>` | `lwlog::async_logger<Sinks...>` |
+
+All six aliases have an `_mt` variant. Read [Thread safety](#thread-safety) before sharing a logger. To write to standard error, use `lwlog::basic_logger<lwlog::sinks::stderr_sink>`.
+
+### Levels and raw logging
+
+Use `trace`, `debug`, `info`, `warning`, `error` or `critical`. A filter selects individual levels. Selecting `warning` alone also excludes `error` and `critical`. Combine the levels you want with `|`.
 
 ```cpp
-#include <lwlog/logger.h>
-```
-# Supported Platforms and Compilers
-The project is continuously tested on the following platforms and compilers:
-| Platform | Architecture         | Compilers Supported
-|----------|----------------------|-----------------------------------------------
-| Windows  | x64                  | MSVC, MinGW (MINGW64, UCRT64), Clang
-| Linux    | x64                  | GCC, Clang, Intel oneAPI (icx/icpx)
-| Linux    | arm64                | GCC, Clang
-| macOS    | x64   | Apple Clang
-# The Most Important Question - Why Yet Another Logging Library?
-_Another logging library, how boring, right, as If we don't see a new one each week. So why do I keep shoving it down your throats for a drop of recognition? I will cut short on the speed or code simplicity that every other logging library boasts about. The actual importance of the library lies within its meaning to me. This library has served as a pivotal factor in my journey to becoming a software craftsman. I can say that I am proud of what I've made, for it's an extension of my essence, a reflection of my discipline, perseverance, my desire for perfection and improvement, most importantly, of my love of the process, love of the craft. Anything born of these qualities sheds its ugly skin, and something better emerges from within, a natural consequence of loving the journey more than the destination itself - inevitable metamorphosis to something greater._
-
-_No matter what you do or say, there will always be people who hold a different view. It might always happen that you were in the wrong or that you could have done better. Anyone could take away the joy of your creation. However, no one can take away the hours you've spent crafting it, no one can take away the hours you've spent studying and learning in the process, no one can take away the times when you've felt the pride-inducing adrenaline rush when you faced a challenge that was out of your league, were stubborn enough not to give up, and actually did it. No one can take away any of that, any of the things that should make you proud. That's what real craftsmanship is - taking pride in what you do with all your heart and being too stubborn to give up on the currently impossible, it is an act of self expression that transcends simple interest and mindless action._
-
-# Design Highlights
-- **Zero Allocation Log Call:** ***lwlog*** eliminates dynamic memory allocations during log calls by using a pre-allocated static buffer for string formatting. This improves performance by avoiding frequent heap allocations and reducing memory fragmentation—especially important for high-frequency logging in resource-constrained or real-time environments.
-- **Performance:** ***lwlog*** offers very fast logging capabilities, both in synchronous and asynchronous modes, ensuring minimal impact on your application’s performance.
-- **Extensibility:** Adding new types of sinks and loggers is straightforward, providing flexibility to adapt the library to your specific needs. [Check out how to create your own sink for a practical example](https://github.com/ChristianPanov/lwlog#creating-your-own-sink)
-- **Configurability:** ***lwlog*** uses [policy classes](https://github.com/ChristianPanov/lwlog#logger-policies) which you can just plug in based on your needs.
-- **Ease of Use:** ***lwlog*** tries to follow a philosophy of intuitiveness. As the author, I am biased, so I can only hope the API is as intuitive as I see it in my eyes. Convenient easy-to-use predefined types([convenience aliases](https://github.com/ChristianPanov/lwlog#convenience-logger-aliases)) are made for simplicity without too much configuration. Most of the time, you will be just fine with using the predefined types.
-- **Code Base:** The code is crafted with clarity, elegance, and readability in mind, hoping it is structured enough to prove relatively easy for developers to understand, modify, extend, and learn from.
-# Features
-- Written in modern C++17
-- Very fast synchronous and asynchronous logging
-- Verbosity levels
-- Various log sinks
-	- Console (stdout, stderr)
-	- File
-	- Custom sinks (it's extremely easy to add your own custom sinks)
-- Support for both [compile-time](https://github.com/ChristianPanov/lwlog#multiple-sinks-compile-time) and [runtime](https://github.com/ChristianPanov/lwlog#multiple-sinks-runtime) sink configuration
-- Custom sink configuration - each sink can have a unique log pattern and verbosity level
-- Log formatting according to a [custom user-defined pattern](https://github.com/ChristianPanov/lwlog#formatting)
-- [Source Metainformation Attributes](https://github.com/ChristianPanov/lwlog/blob/master/README.md#source-metainformation-function-name-file-path-current-line)
-- [Custom Attributes](https://github.com/ChristianPanov/lwlog#custom-attributes)
-# Benchmarks
-Benchmarked with picobench(https://github.com/iboB/picobench)
-
-**lwlog(*synchronous*)** *vs* **spdlog(*synchronous*)**
-```
-===============================================================================
-   Name (baseline is *)   |   Dim   |  Total ms |  ns/op  |Baseline| Ops/second
-===============================================================================
-            lwlog_bench * |       8 |     0.652 |   81512 |      - |    12268.1
-             spdlog_bench |       8 |     4.844 |  605500 |  7.428 |     1651.5
-            lwlog_bench * |      64 |     5.347 |   83540 |      - |    11970.2
-             spdlog_bench |      64 |    46.576 |  727746 |  8.711 |     1374.1
-            lwlog_bench * |     512 |    53.725 |  104931 |      - |     9530.1
-             spdlog_bench |     512 |   135.479 |  264606 |  2.522 |     3779.2
-            lwlog_bench * |    4096 |   451.722 |  110283 |      - |     9067.5
-             spdlog_bench |    4096 |  1205.387 |  294283 |  2.668 |     3398.1
-            lwlog_bench * |    8192 |   923.731 |  112760 |      - |     8868.4
-             spdlog_bench |    8192 |  2334.964 |  285029 |  2.528 |     3508.4
-===============================================================================
-```
-**lwlog(*synchronous, buffered*)** *vs* **spdlog(*synchronous*)**
-```
-===============================================================================
-   Name (baseline is *)   |   Dim   |  Total ms |  ns/op  |Baseline| Ops/second
-===============================================================================
-            lwlog_bench * |       8 |     0.016 |    2012 |      - |   496894.4
-             spdlog_bench |       8 |     5.144 |  642950 |319.478 |     1555.3
-            lwlog_bench * |      64 |     0.078 |    1218 |      - |   820512.8
-             spdlog_bench |      64 |    19.179 |  299673 |245.886 |     3337.0
-            lwlog_bench * |     512 |     0.629 |    1228 |      - |   813731.7
-             spdlog_bench |     512 |   180.569 |  352673 |286.982 |     2835.5
-            lwlog_bench * |    4096 |     4.961 |    1211 |      - |   825640.0
-             spdlog_bench |    4096 |  1230.367 |  300382 |248.008 |     3329.1
-            lwlog_bench * |    8192 |    11.767 |    1436 |      - |   696160.6
-             spdlog_bench |    8192 |  2793.686 |  341026 |237.409 |     2932.3
-===============================================================================
-```
-**lwlog(*asynchronous, blocking*)** *vs* **spdlog(*asynchronous, blocking*)**
-```
-===============================================================================
-   Name (baseline is *)   |   Dim   |  Total ms |  ns/op  |Baseline| Ops/second
-===============================================================================
-            lwlog_bench * |       8 |     0.000 |      50 |      - | 20000000.0
-             spdlog_bench |       8 |     0.006 |     812 | 16.250 |  1230769.2
-            lwlog_bench * |      64 |     0.002 |      34 |      - | 29090909.1
-             spdlog_bench |      64 |     0.016 |     243 |  7.091 |  4102564.1
-            lwlog_bench * |     512 |     0.017 |      33 |      - | 30295858.0
-             spdlog_bench |     512 |     0.069 |     133 |  4.059 |  7463556.9
-            lwlog_bench * |    4096 |     4.290 |    1047 |      - |   954756.3
-             spdlog_bench |    4096 |  2316.282 |  565498 |539.913 |     1768.4
-            lwlog_bench * |    8192 |     9.852 |    1202 |      - |   831481.0
-             spdlog_bench |    8192 |  2050.576 |  250314 |208.132 |     3995.0
-===============================================================================
-```
-**lwlog(*asynchronous, nonblocking*)** *vs* **spdlog(*asynchronous, nonblocking*)**
-```
-===============================================================================
-   Name (baseline is *)   |   Dim   |  Total ms |  ns/op  |Baseline| Ops/second
-===============================================================================
-            lwlog_bench * |       8 |     0.000 |      37 |      - | 26666666.7
-             spdlog_bench |       8 |     0.006 |     775 | 20.667 |  1290322.6
-            lwlog_bench * |      64 |     0.002 |      32 |      - | 30476190.5
-             spdlog_bench |      64 |     0.028 |     434 | 13.238 |  2302158.3
-            lwlog_bench * |     512 |     0.016 |      31 |      - | 32000000.0
-             spdlog_bench |     512 |     0.103 |     201 |  6.438 |  4970873.8
-            lwlog_bench * |    4096 |     0.180 |      43 |      - | 22730299.7
-             spdlog_bench |    4096 |     0.673 |     164 |  3.737 |  6082566.1
-            lwlog_bench * |    8192 |     0.426 |      52 |      - | 19230046.9
-             spdlog_bench |    8192 |     1.036 |     126 |  2.431 |  7911154.0
-===============================================================================
-```
-# Logical Architecture
-```
-Logger
-    └── Sink
-        └── Record
-```
-The architecture of ***lwlog*** is very simple, it's divided into three main modules - the **logger**, the **sinks**, and the **record**.
-Module | Description
------------- | -------------
-```Record``` | An object that encapsulates the data that will be logged, including the message, logging level, metadata (current line, file, and function), timepoint, and execution context (current thread ID and process ID).
-```Sink``` | An object that sends(sinks) data to an output destination. Usually, the data could be handled by a writer object, or you can directly handle the output in the ```sink_it()``` function without using a writer.
-```Logger``` | An object that manages a number of sinks. It provides the same functionality as a sink, with the difference being that it contains a storage of sinks, and every operation the logger performs is distributed to all the sinks it contains. You can configure the logger to log synchronously or asynchronously. **NOTE**: I highly encourage using a logger, even when you are going to be using a single sink
-# Usage
-## Basic Usage
-```cpp
-#include "lwlog.h"
+#include <lwlog.h>
 
 int main()
 {
-	auto console = std::make_shared<
-		lwlog::logger<
-			lwlog::default_memory_buffer_limits,
-			lwlog::default_log_policy,
-			lwlog::default_flush_policy,
-			lwlog::single_threaded_policy,
-			lwlog::sinks::stdout_sink
-			>
-		>("CONSOLE");
-	
-	console->set_level_filter(lwlog::level::info | lwlog::level::debug | lwlog::level::critical);
-	console->set_pattern("[%T] [%n] [%l]: %v");
-	console->critical("First critical message");
-	
-	return 0;
+    lwlog::console_logger log{"worker"};
+    log.set_pattern("[%l] %v");
+    log.set_level_filter(lwlog::level::warning | lwlog::level::error);
+
+    log.info("Starting");                 // Filtered out
+    log.warning("Queue is {}% full", 90);
+    log.error("Write failed");
+    log.raw("End of report\n");
 }
 ```
-## Convenience logger aliases
-***lwlog.h*** simplifies the process of creating and configuring loggers through a set of convenient aliases at your disposal which you can find in the [***lwlog.h***](https://github.com/ChristianPanov/lwlog/blob/master/lwlog/src/lwlog.h) header file.
-- **Ease of Use:** These aliases are intended for ease of use, simplifying the setup process, and offering straightforward access to logging functionalities. They are predefined with default configurations, making them ideal for general purposes.
-- **Predefined Configurations:** The aliases come with predefined default settings, eliminating the need for extensive configuration in many use cases. This approach allows you to quickly integrate ***lwlog.h*** into your project and start logging with minimal setup.
-- **Recommended Usage:** I recommend using these aliases for most of your logging needs, as they provide a balanced and simplified interface. However, if your project requires more specialized configurations or functionalities beyond the defaults, feel free to explore the more advanced options available through direct use of the logger class.
-  
-Alias | Description
------------- | -------------
-```lwlog::basic_logger``` | Synchronous logger configured with standard flush policy, not thread-safe
-```lwlog::console_logger``` | basic_logger which sinks to stdout
-```lwlog::file_logger``` | basic_logger which sinks to a file
-```lwlog::async_logger``` | Asynchronous logger configured with standard flush policy, not thread-safe
-```lwlog::async_console_logger``` | async_logger which sinks to stdout
-```lwlog::async_file_logger``` | async_logger which sinks to a file
-#### Example
-```cpp
-#include "lwlog.h"
 
-int main()
-{
-	auto basic = std::make_shared<lwlog::basic_logger<lwlog::sinks::stdout_sink>>("CONSOLE");
-	
-	auto console = std::make_shared<lwlog::console_logger>("CONSOLE");
-	auto file = std::make_shared<lwlog::file_logger>("FILE", "C:/Users/user/Desktop/LogFolder/LOGS.txt");
-	
-	return 0;
-}
-```
-## Thread-safety
-Both the sinks and the logger classes expect a threading policy as a template parameter, which will determine whether they will be thread-safe or not.
-However, if you want to use the convenience aliases mentioned above, you need to keep in mind they are not thread-safe.\
-To facilitate ease of use while ensuring thread safety, ***lwlog*** offers thread-safe variants for all of its convenience aliases. These variants are distinguished by an ```_mt``` suffix in their names, indicating “multi-threaded” capability.
-## Logger configuration
-The first template parameter that ```lwlog::logger``` takes is a template structure called ```lwlog::memory_buffer_limits```. It allows the user to specify the sizes of each internal pre-allocated static buffer that the logger uses. This allows the user to tailor the logger object to their very specific use case, by specifying limits for log message length, pattern size, maximum number of arguments, and their maximum length, and so on.
-Configuration | Description
------------- | -------------
-```lwlog::pattern_limit<N>``` | Maximum pattern length, including the log message itself
-```lwlog::message_limit<N>``` | Maximum log message length
-```lwlog::argument_limit<N>``` | Maximum length of a single log argument
-```lwlog::arg_count_limit<N>``` | Maximum number of log arguments per log call
-```lwlog::padding_limit<N>``` | Maximum length of flag padding (for alignment)
-```lwlog::conv_limit<N>``` | Maximum length of a single formatting flag
-#### Example
-```cpp
-#include "lwlog.h"
+`level::all` is the default. Use `level::none` to suppress all leveled messages. The logger forwards its filter to the sinks currently attached. Each sink checks its own filter after message formatting, so a filtered call can still evaluate arguments, enter the queue and incur formatting work.
 
-int main()
-{
-	using buffer_limits = lwlog::memory_buffer_limits<
-		lwlog::pattern_limit<256>,
-        	lwlog::message_limit<128>,
-        	lwlog::argument_limit<64>,
-        	lwlog::arg_count_limit<4>,
-        	lwlog::padding_limit<24>,
-        	lwlog::conv_limit<64>
-	>;
+`raw()` sends the supplied text directly to every sink, bypassing level checks, argument substitution and pattern formatting. Supply your own newline. An asynchronous logger still queues raw messages.
 
-	auto console = std::make_shared<
-		lwlog::logger<
-			buffer_limits,
-			lwlog::synchronous_policy,
-			lwlog::default_flush_policy,
-			lwlog::single_threaded_policy,
-			lwlog::sinks::stdout_sink
-			>
-		>("CONSOLE");
-	
-	return 0;
-}
-```
-### Default Configuration
-If you do not provide custom buffer limits, the ```lwlog::default_memory_buffer_limits``` alias can be used, which is defined as such:
-```cpp
-using default_memory_buffer_limits = lwlog::memory_buffer_limits<
-	lwlog::pattern_limit<256>,
-	lwlog::message_limit<128>,
-	lwlog::argument_limit<64>,
-	lwlog::arg_count_limit<4>,
-	lwlog::padding_limit<24>,
-	lwlog::conv_limit<64>
->;
-```
-## Logger policies
-The rest of the ```lwlog::logger``` template parameters are special policy structures. These policies define the behavior of the logger, such as whether it logs synchronously or asynchronously, how it handles flushing, and whether it is single-threaded or multi-threaded.
-Policy | Description
------------- | -------------
-```lwlog::synchronous_policy``` | Your standard linear logging mechanism. You call a log function, and it's immediately processed and outputted to the specified sink. Works on a single thread, no background threads doing any processing
-```lwlog::asynchronous_policy``` | As the name suggests, log calls are processed asynchronously, meaning they are handed off to a background thread to do the necessary operations on the log message and output it, allowing the originating thread to continue its execution in parallel
-```lwlog::default_overflow_policy``` | Convenience alias for ```lwlog::blocking_overflow_policy```
-```lwlog::blocking_overflow_policy``` | Configuration for the lwlog::asynchronous_policy class, on full queue the log operation enters a state of busy-wait, waiting for the queue to empty a slot for the new log message. It trades performance for safety, as no log messages will be lost in a high throughput environment where it's more likely to enqueue messages faster than they can be dequeued. However, performance decreases are minimal and are usually irrelevant
-```lwlog::overwrite_last_overflow_policy``` | Configuration for the lwlog::asynchronous_policy class, on full queue the log operation overwrites the last message in the queue with the new one
-```lwlog::discard_new_overflow_policy``` | Configuration for the lwlog::asynchronous_policy class, on full queue the log operation discards the new message
-```lwlog::default_flush_policy``` | Convenience alias for ```lwlog::immediate_flush_policy```
-```lwlog::buffered_flush_policy``` | Is functional only with stream sinks(stdout, stderr, file). Configures the sink with a manually increased buffer. Provides significant performance improvement, but messages are not flushed from the stream until the buffer is full, which could potentially lead to loss of data. It accepts a template parameter for the size of the buffer, by default it's **2^22 bytes**, bigger than the default one provided by the C++ specification(**512 bytes**)
-```lwlog::immediate_flush_policy``` | Is functional only with stream sinks(stdout, stderr, file). Configures the sink with a flush function call after every log. Performance is not as good but is safer as all messages are flushed immediately on write, meaning no message could be potentially lost
-```lwlog::single_threaded_policy``` | Configures the sinks with a placeholder mutex and locks - use it if you don't need thread-safety, it is more lightweight than a thread-safe logger
-```lwlog::multi_threaded_policy``` | Configures the sinks with a mutex and locks for thread-safety
-#### Example
-```cpp
-#include "lwlog.h"
-
-int main()
-{
-	auto console = std::make_shared<
-		lwlog::logger<
-			lwlog::default_memory_buffer_limits,
-			lwlog::synchronous_policy,
-			lwlog::default_flush_policy,
-			lwlog::single_threaded_policy,
-			lwlog::sinks::stdout_sink
-			>
-		>("CONSOLE");
-	
-	return 0;
-}
-```
-## Asynchronous logging
-The asynchronous logger works in a simple way. When a message is logged from the originating thread, it gets enqueued, awaiting processing by a dedicated worker thread running in the background. This worker thread is responsible for dequeuing messages, formatting them, and writing them to the configured sinks.
-### Queue Concurrency Model
-The core of the asynchronous logger is it's queue, which can operate based on two different concurrency models: *Single Producer Single Consumer (SPSC)* or *Multiple Producer Single Consumer (MPSC)*. The choice between the two models is based on whether the logger is configured to be thread-safe or not.
-1. **Thread-Safe (MPSC Model):** When thread safety is enabled, implying the possibility of multiple threads producing log messages simultaneously, the queue operates based on the MPSC model. This ensures that all log messages are safely enqueued, even when multiple threads are involved.
-2. **Non Thread-Safe(SPSC Model):** Conversely, when the logger is configured as non-thread-safe, indicating that log messages will only be produced by a single thread, the queue operates on the faster and lighter SPSC model.
-### Configuration
-The ```lwlog::asynchronous_policy``` structure expects two template parameters for configuration:
-1. **Queue Overflow Policy:** Defines the behavior when the queue is full. The default policy is ```lwlog::block_overflow_policy```, which blocks the producing thread until space is available in the queue.
-2. **Queue Capacity:** The maximum number of log messages the queue can hold. The default value is set to **1024**, which can also be accessed by the ```lwlog::default_async_queue_size``` global variable.
-3. **Thread Affinity Mask:** Describes to which specific CPU cores the producing thread will be bound. The default value is ```lwlog::default_thread_affinity```, which does not bind the thread to specific cores and lets the operating system manage thread placement. For custom affinity, provide a 64-bit mask where each bit corresponds to a CPU core (1 to allow, 0 to disallow).
-
-**Note for macOS Users:** On macOS, thread affinity works differently. Instead of binding threads to specific cores, macOS uses affinity tags to group threads. These tags encourage the scheduler to place related threads on the same or nearby cores, improving cache sharing. However, core-specific binding is not supported.
-#### Example
-```cpp
-#include "lwlog.h"
-
-int main()
-{
-	auto console = std::make_shared<
-		lwlog::logger<
-			lwlog::default_memory_buffer_limits,
-			lwlog::asynchronous_policy<
-				lwlog::default_overflow_policy,
-				lwlog::default_async_queue_size,
-				lwlog::default_thread_affinity
-			>,
-			lwlog::default_flush_policy,
-			lwlog::single_threaded_policy,
-			lwlog::sinks::stdout_sink
-			>
-		>("CONSOLE");
-	
-	console->critical("First critical message");
-	
-	return 0;
-}
-```
 ## Formatting
-Formatting is handled with a pay for what you need approach.\
-The user can set a pattern, by which the log messages will be formatted. This pattern is internal to the library language, which is a sequence of formatting flags, alignment specifications(optional), characters, and color flags(optional). It allows flexibility in terms of configuring the output information in the most appropriate for the situation way, allowing as meaningful log output as possible.\
-How is formatting done? - A pattern is set, and then it gets compiled by the library. Compilation is done in the ```lwlog::details::pattern``` class. It first parses the pattern and extracts the formatting flags, which are then used to retrieve only the formatters the pattern will need. It also parses the alignment specifications and extracts all the needed information for the alignments. In the end, all the retrieved formatters are called on the pattern and all formatting flags are replaced with their corresponding values and their corresponding alignment specifications(if any).
-### Syntax
-Verbose flag | Short flag | Description | Example
------------- | ------------- | ------------- | -------------
-```{name}``` | ```%n``` | Logger's identification name | "logger name"
-```{level}``` | ```%l``` | Log level of the message | "info", "warning", "error", "critical", "debug"
-```{message}``` | ```%v``` | Log message | "Some log message"
-```{thread}``` | ```%t``` | Thread id | "7592"
-```{process}``` | ```%P``` | Process id | "22164"
-```{line}``` | ```%#``` | Current line on which the log function is called | "84"
-```{path}``` | ```%@``` | Path of the file in which the log function is called | "C:\Users\user\Desktop\lwlog\Sandbox\Sandbox.cpp"
-```{file}``` | ```%$``` | Name of the file in which the log function is called | "Sandbox.cpp"
-```{func}``` | ```%!``` | Name of the function in which the log function is called | "main"
-```{topic}``` | ```%?``` | Name of the current topic | "topic name"
-```{full_topic}``` | ```%?``` | All topics and subtopics | "topic1/topic2/topic3"
-```{date}``` | ```%F``` | Current date YY-MM-DD | "2021-01-01"
-```{date_short}``` | ```%D``` | Current short date MM/DD/YY | "01/01/21"
-```{year}``` | ```%Y``` | Current year | "2021"
-```{year_short}``` | ```%y``` | Current short year | "21"
-```{month}``` | ```%m``` | Current month 01-12 | "01"
-```{month_name}``` | ```%B``` | Current month as name | "January"
-```{month_name_short}``` | ```%b``` | Current short month as name | "Jan"
-```{day}``` | ```%d``` | Current day of month 01-31 | "01"
-```{weekday}``` | ```%A``` | Current day of the week as name | "Friday"
-```{weekday_short}``` | ```%a``` | Current short day of the week as name | "Fri"
-```{time}``` | ```%T``` | Current time HH:MM:SS | "17:42:10"
-```{24_clock}``` | ```%R``` | Current 24-hour format time | "17:42"
-```{12_clock}``` | ```%r``` | Current 12-hour format time | "05:42:10pm"
-```{ampm}``` | ```%p``` | am/pm | "am", "pm"
-```{hour_24}``` | ```%H``` | Current hour in 24-hour format | "17"
-```{hour_12}``` | ```%I``` | Current hour in 12-hour format | "05"
-```{minute}``` | ```%m``` | Current minute 00-59 | "42"
-```{second}``` | ```%s``` | Current second 00-59 | "10"
-```{millisec}``` | ```%e``` | Millisecond part of the current second 000-999 | "829"
-```{microsec}``` | ```%f``` | Microsecond part of the current second 000000-999999 | "830564"
-```{nanosec}``` | ```%E``` | Nanosecond part of the current second 000000000-999999999 | "830564200"
-### Source Metainformation (function name, file path, current line)
-***lwlog*** offers the ability to integrate source code meta information as attributes in your logs, capturing details like the current line number, file path, and function name from the point where the log function is called.
-- **Compiler Intrinsics:** This functionality is made possible through the use of compiler intrinsics, which were first introduced in GCC and are now supported by MSVC as well.
-- **No Macros Needed:** Unlike other logging libraries, ***lwlog*** achieves this without the need for additional macros, resulting in cleaner and more straightforward code.
-- **Version Requirements:** To utilize these features, a newer version of Visual Studio (version 1927 or later) is required, as it includes the necessary intrinsic implementations. If an older version is used, any metainformation flags in your log patterns will result in nothing.
-- **Standard Compatibility:** While C++20 introduced std::source_location for similar purposes, ***lwlog*** does not mandate its usage. This design choice ensures broader compatibility, allowing users to benefit from source code meta information without being forced to adopt the latest C++ standard.
-### Alignment Syntax
-Alignment specifications are individual to an attribute, and they contain an alignment side, width, and an optional fill character, which by default, if not specified, is an empty space.
 
-Syntax | Example | Result
------------- | ------------- | -------------
-```:<<width><flag>``` | ```[:<12%l]``` | "[info&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;]"
-```:><width><flag>``` | ```[:>12%l]``` | "[&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;info]"
-```:^<width><flag>``` | ```[:^12%l]``` | "[&nbsp;&nbsp;&nbsp;&nbsp;info&nbsp;&nbsp;&nbsp;&nbsp;]"
-```:^<fill_character><width><flag>``` | ```[:^-12%l]``` | "[----info----]"
-#### Example
+### Message arguments
+
+`log.info("Loaded {} in {} ms", "map.bin", 12)` produces the message `Loaded map.bin in 12 ms`. Only the exact pair `{}` consumes an argument. Missing arguments leave their placeholders visible. Extra arguments are captured but produce no additional text. Indexed placeholders and format specifications such as `{:.2f}` stay literal.
+
+| Argument | How lwlog handles it |
+| --- | --- |
+| `bool`, `char` | Prints `true` or `false`, or a single character |
+| Signed and unsigned integers | Preserves 8-, 16-, 32- and 64-bit widths and prints decimal values |
+| `float`, `double`, `long double` | Uses general floating-point formatting and converts `long double` to `double` |
+| C strings, `std::string`, `std::string_view` | Copies the text into the argument buffer. A null C-string pointer represents empty text |
+
+Use a literal for the message template. Pass changing text as an argument, for example `log.info("User {}", username)`. The message wrapper stores a view, and passing a `std::string` directly as the template can leave that view dangling. See [buffer sizes](#logger-configuration) for the argument budget.
+
+### Sink patterns
+
+`set_pattern()` parses a pattern into a list of instructions for each attached sink. The [executor](lwlog/include/details/pattern/executor/execute.h) reuses those instructions for each record. Normal records get a trailing newline automatically.
+
 ```cpp
-#include "lwlog.h"
+#include <lwlog.h>
 
 int main()
 {
-	auto console = std::make_shared<lwlog::console_logger>("CONSOLE");
-	console->set_pattern("[%T] [%n] [:^12%l]: %v");
-
-	console->info("First info message");
-	console->critical("First critical message");
-	
-	return 0;
+    lwlog::console_logger log{"renderer"};
+    log.set_pattern("[%T.%e] [{name}] .level([{level:^10}]) %$:%# .cyan(%v)");
+    log.debug("Frame {} took {} ms", 17, 8.5);
 }
 ```
-##### Output
-```
-[19:44:50] [CONSOLE] [    info    ]: First info message
-[19:44:50] [CONSOLE] [  critical  ]: First critical message
-```
-### Color Flags
-Color flags are used for coloring a pattern. Each color flag is scoped.
-Foreground Color Flags | Background Color Flags
------------- | -------------
-```.black()``` | ```.bg_black()```
-```.grey()``` | ```.bg_grey()```
-```.red()``` | ```.bg_red()```
-```.green()``` | ```.bg_green()```
-```.yellow()``` | ```.bg_yellow()```
-```.blue()``` | ```.bg_blue()```
-```.magenta()``` | ```.bg_magenta()```
-```.cyan()``` | ```.bg_cyan()```
-```.white()``` | ```.bg_white()```
-```.dark_grey()``` | ```.bg_dark_grey()```
-```.dark_red()``` | ```.bg_dark_red()```
-```.dark_green()``` | ```.bg_dark_green()```
-```.dark_yellow()``` | ```.bg_dark_yellow()```
-```.dark_blue()``` | ```.bg_dark_blue()```
-```.dark_magenta()``` | ```.bg_dark_magenta()```
-```.dark_cyan()``` | ```.bg_dark_cyan()```
-#### Example
+
+**Use `{name}` for the logger name.** The current default pattern is `[%d, %T] [%l] [%n]: %v`. The parser treats `%n` as literal text. Set a pattern such as `[%F %T] [%l] [{name}] %v` to show the full date and name.
+
+| Field | Alias | Meaning |
+| --- | --- | --- |
+| `{name}` | — | Logger name, registered as a custom field |
+| `{level}` | `%l` | Lowercase severity |
+| `{message}` | `%v` | Formatted message |
+| `{thread}` | `%t` | Calling thread ID, including in async mode |
+| `{process}` | `%p` | Process ID |
+| `{line}` | `%#` | Source line |
+| `{path}` | `%@` | Source path reported by the compiler |
+| `{file}` | `%$` | Source filename |
+| `{func}` | `%!` | Calling function |
+| `{topic}` | `%.` | Current topic |
+| `{full_topic}` | `%,` | Topic path. See the [current limitation](#topics) before use |
+
+Source locations come from compiler builtins. The fallback for MSVC versions before 19.29 supplies empty metadata. The async worker treats records with uninitialized metadata as raw messages.
+
+### Date and time fields
+
+| Field | Alias | Example |
+| --- | --- | --- |
+| `{date}` | `%F` | `2026-12-24` |
+| `{date_short}` | `%D` | `12/24/26` |
+| `{year}`, `{year_short}` | `%Y`, `%y` | `2026`, `26` |
+| `{month}` | `%m` | `12` |
+| `{month_name}`, `{month_name_short}` | `%B`, `%b` | `December`, `Dec` |
+| `{day}` | `%d` | `24` |
+| `{weekday}`, `{weekday_short}` | `%A`, `%a` | `Thursday`, `Thu` |
+| `{time}` | `%T` | `17:42:10` |
+| `{24_clock}`, `{12_clock}` | `%R`, `%r` | `17:42`, `05:42:10pm` |
+| `{ampm}` | `%P` | `pm` |
+| `{hour_24}`, `{hour_12}` | `%H`, `%I` | `17`, `05` |
+| `{minute}`, `{second}` | `%M`, `%S` | `42`, `10` |
+| `{millisec}` | `%e` | `123` |
+| `{microsec}` | `%f` | `123456` |
+| `{nanosec}` | `%E` | `123456789` |
+
+Fractional fields show digits within the current second. Choose one, for example `%T.%f`. The number of digits does not guarantee clock accuracy. The 12-hour fields currently show midnight as `00`.
+
+UTC is the default. With the source checkout, add `target_compile_definitions(lwlog_lib PUBLIC LWLOG_LOCALTIME)` after `add_subdirectory` to use local time. For an installed build, define `LWLOG_LOCALTIME` consistently for the library and consumers. The local UTC offset is cached at initialization and can become stale across daylight-saving changes.
+
+### Alignment and colors
+
+After the colon, use `<` for left alignment, `>` for right alignment or `^` for centering, followed by a width. Width is a minimum measured in bytes, up to 255. Longer values pass through intact. Put an optional fill character before the alignment symbol. The default is a space.
+
+| Pattern | Result for an info record |
+| --- | --- |
+| `{level:_<8}` | `info____` |
+| `{level:_>8}` | `____info` |
+| `{level:_^8}` | `__info__` |
+| `{%l:*>8}` | `****info` |
+
+Use `.red(text)`, `.dark_green(text)`, `.bg_blue(text)` or `.bg_dark_cyan(text)`. The available names are `black`, `white`, `grey`, `red`, `green`, `yellow`, `blue`, `magenta` and `cyan`. Use `.level(%l)` to choose a color by severity. Console sinks emit ANSI sequences. The file sink retains the enclosed text without the pattern's color codes.
+
+Keep color groups separate. Nesting is unsupported. A backslash escapes the next pattern character, so `R"(\%v = %v)"` prints a literal `%v` followed by the message.
+
+> Keep patterns within the [32-instruction limit](lwlog/include/details/pattern/pattern_instruction.h). Fields, literal spans, color changes, resets and the trailing newline can all consume slots. The pattern compiler does not check for overflow. Use short, trusted patterns.
+
+## Asynchronous logging
+
+Use `async_console_logger` or `async_file_logger` for one producer. Choose `async_console_logger_mt` or `async_file_logger_mt` for several producers. Each async logger owns one bounded queue and one worker thread.
+
 ```cpp
-#include "lwlog.h"
+#include <lwlog.h>
+#include <memory>
+#include <string>
 
 int main()
 {
-	auto console = std::make_shared<lwlog::console_logger>("CONSOLE");
-	console->set_pattern(".red([%T] [%n]) .green([%l]): .cyan(%v)");
+    auto log = std::make_unique<lwlog::async_file_logger_mt>("api", "logs/api.log");
+    log->set_pattern("[%T.%f] [%t] [{name}] [%l] %v");
 
-	console->critical("First critical message");
-	
-	return 0;
+    std::string route = "/health";
+    log->info("GET {} returned {}", route, 200);
 }
 ```
-### Level-based colors
-You can also color your logs based on the severity level of the log with this flag - ```.level()```. Each severity level has a different color.
+
+The producer captures the timestamp, cached thread ID, source location, topic index and typed arguments. The worker decodes the arguments, converts the timestamp, checks each sink's level filter and renders the selected patterns. After all producers stop, destroying the logger drains accepted messages and joins its worker.
+
+**Keep the message template and raw text alive until the worker consumes them.** Queue entries hold views of those strings. In the example above, the template is a literal and `route` is copied as an argument, so `route` can go out of scope immediately.
+
+### Queue and overflow policies
+
+`lwlog::asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>` controls the queue and worker. The defaults are `block_overflow_policy`, `default_async_queue_size` (1,024 entries) and `default_thread_affinity` (no affinity request).
+
+| Policy | When the queue is full |
+| --- | --- |
+| `lwlog::block_overflow_policy` | The producer spins until a slot becomes available. Also called `lwlog::default_overflow_policy`. |
+| `lwlog::discard_new_overflow_policy` | The producer drops the incoming message. The logging call returns no delivery status. |
+
+Capacity must be a nonzero power of two. Queue storage lives inside the logger, so consider heap allocation for a large queue. The optional third parameter requests worker affinity. Windows and Linux use a CPU mask. macOS uses an affinity tag.
+
+### Thread safety
+
+- `single_threaded_policy` selects a single-producer, single-consumer queue for async logging.
+- `multi_threaded_policy` selects a multi-producer, single-consumer queue. Producers serialize insertion with an atomic flag. The worker consumes entries in queue order.
+- **For synchronous logging, externally serialize shared calls or give each thread its own logger and sinks.** The synchronous `_mt` aliases use atomic filters and locks for configuration, but formatting still reuses mutable message and pattern buffers.
+- Configure sinks, topics, patterns and custom fields before starting producers. Avoid changing them while a worker may still be reading them. Keep each sink on one output thread unless you supply synchronization.
+
+### Timestamp capture
+
+Synchronous records use the system clock. On x86-64, the [async clock](lwlog/include/details/os/async_clock.cpp) checks for an invariant timestamp counter (TSC) and calibrates it at startup. When calibration succeeds, the producer reads the counter with `RDTSC` and the worker converts ticks to wall time. The worker periodically refreshes the wall-clock reference as it processes events.
+
+The first calibration includes two 20 ms waits. Construct the logger before entering a latency-sensitive loop. Unsupported targets, including ARM64, and failed startup checks use the system clock automatically. No clock selection macro or extra timer thread is required.
+
+## Logger configuration
+
+Use `lwlog::synchronous_policy` to format and write on the calling thread, or `lwlog::asynchronous_policy<>` to use the default queue and worker.
+
+The full template is `lwlog::logger<BufferLimits, LogExecutionPolicy, FlushPolicy, ThreadingPolicy, Sinks...>`. This example uses a larger queue, drops new messages on overflow and gives the file sink a 64 KiB buffer.
+
 ```cpp
-#include "lwlog.h"
+#include <lwlog.h>
+#include <memory>
+
+using limits = lwlog::memory_buffer_limits<
+    lwlog::pattern_limit<256>,
+    lwlog::message_limit<128>,
+    lwlog::argument_limit<64>,
+    lwlog::arg_count_limit<4>,
+    lwlog::conv_limit<64>
+>;
+
+using file_log = lwlog::logger<
+    limits,
+    lwlog::asynchronous_policy<lwlog::discard_new_overflow_policy, 4096>,
+    lwlog::buffered_flush_policy<64 * 1024>,
+    lwlog::single_threaded_policy,
+    lwlog::sinks::file_sink
+>;
 
 int main()
 {
-	auto console = std::make_shared<lwlog::console_logger>("CONSOLE");
-	console->set_pattern(".red([%T] [%n]) .level([%l]): .cyan(%v)");
-
-	console->critical("First critical message");
-	
-	return 0;
+    auto log = std::make_unique<file_log>("metrics", "metrics.log");
+    log->set_pattern("[%F %T] %v");
+    log->info("Frame {} took {} ms", 17, 8.5);
 }
 ```
-### FMT Formatting
-Besides setting a formatting pattern that is shared between all log messages, there is also FMT-style formatting, which is message-specific and allows you to dynamically format log messages with placeholders, providing greater flexibility compared to static pattern formatting. Depending on your project's dependencies, ***lwlog*** can use fmt, std::format, or its own formatting mechanism to achieve this.
+
+### Buffer sizes
+
+The five values above match [`lwlog::default_memory_buffer_limits`](lwlog/include/buffer_limits.h).
+
+| Setting | Default | What it controls |
+| --- | ---: | --- |
+| `pattern_limit` | 256 | Inline bytes for the pattern source and rendered output, each of which can grow |
+| `message_limit` | 128 | Inline bytes for the formatted message, which can grow |
+| `argument_limit` | 64 | Bytes contributed per argument to the shared capture buffer |
+| `arg_count_limit` | 4 | Multiplier used to size that buffer |
+| `conv_limit` | 64 | Fixed scratch space for pattern conversions and custom callbacks |
+
+The [argument buffer](lwlog/include/details/argument_formatter/argument_buffer.h) holds `arg_count × (argument + 3)` bytes, or **268 bytes** by default. A scalar uses one type byte plus its stored width. A string uses one type byte, two length bytes and its text. For example, a 32-bit integer and a 20-byte string use 28 bytes together.
+
+> Size the buffer for the entire argument list. Both logging modes use it. The current encoder can truncate a string to all remaining space without reserving room for later arguments. A later write can then exceed the buffer. Bound variable-length inputs before logging and keep the total within capacity. Keep the argument count at or below 255 and the encoded size at or below 65,535 bytes, even with custom limits.
+
+### File output and flushing
+
+`lwlog::file_logger log{"audit", "logs/audit.log"}` opens the file in append mode. The writer attempts to create the immediate parent directory. Create any higher-level directories first. If the file fails to open, the writer skips output.
+
+Each open file writer owns a buffer for the lifetime of its stream. Immediate flushing and the default buffered configuration each allocate 4 MiB per open file. Console sinks request buffering from the C runtime for `stdout` or `stderr`.
+
+| Flush policy | Behavior |
+| --- | --- |
+| `lwlog::immediate_flush_policy` | Calls `std::fflush` after each write. This is `lwlog::default_flush_policy` and the default for all convenience aliases. |
+| `lwlog::buffered_flush_policy<N>` | Requests an `N`-byte buffer and leaves flushing to the C runtime and file close. `buffered_flush_policy<>` defaults to 4 MiB. |
+
+Async queueing and stream buffering are independent. In async mode, immediate flushing happens when the worker writes. The producer can return before that write. Flushing a C stream alone does not guarantee durable storage.
+
+## Multiple sinks
+
+### Select sinks at compile time
+
+Pass sink templates to `basic_logger` or `async_logger`. Here the file sink takes the path and the console sink uses its default constructor.
+
 ```cpp
-#include "lwlog.h"
+#include <lwlog.h>
 
 int main()
 {
-	auto console = std::make_shared<lwlog::console_logger>("CONSOLE");
-	console->set_pattern(".red([%T] [%n]) .level([%l]): .cyan(%v)");
+    using logger = lwlog::basic_logger<lwlog::sinks::stdout_sink, lwlog::sinks::file_sink>;
+    logger log{"app", "logs/app.log"};
+    log.set_pattern(".level([%l]) [{name}] %v");
+    log.sinks().at(1)->set_level_filter(lwlog::level::error | lwlog::level::critical);
 
-	console->critical("First critical message {} {} {}", "foo", 5, "bar");
-	
-	return 0;
+    log.info("Started");            // Console only
+    log.error("Connection lost");   // Console and file
+}
+```
+
+### Attach sinks at runtime
+
+Use `add_sink` and `remove_sink` with a `lwlog::sink_ptr`. You can also pass a `lwlog::sink_list` or a pair of sink iterators to the logger constructor.
+
+```cpp
+#include <lwlog.h>
+#include <memory>
+
+int main()
+{
+    using file_sink = lwlog::sinks::file_sink<
+        lwlog::default_memory_buffer_limits,
+        lwlog::buffered_flush_policy<>,
+        lwlog::single_threaded_policy
+    >;
+
+    lwlog::console_logger log{"service"};
+    log.set_pattern("[%l] %v");
+
+    auto file = std::make_shared<file_sink>("service.log");
+    file->set_pattern("[%F %T] [%l] %v");
+    log.add_sink(file);
+    log.info("Ready");
+    log.remove_sink(file);
+}
+```
+
+A newly attached sink keeps its own configuration. Logger-wide setters affect all sinks attached at the time of the call. The constructor registers `{name}` on its template-created sinks. For a runtime sink, register a long-lived string variable as a custom field named `name` before setting its pattern.
+
+## Custom fields
+
+Register a field by its bare name **before** calling `set_pattern`. Unresolved fields become literal text during compilation. If you add a field later, set the pattern again.
+
+```cpp
+#include <lwlog.h>
+#include <string>
+
+int main()
+{
+    std::string state = "starting";
+    lwlog::console_logger log{"worker"};
+    log.add_custom_field("state", state);
+    log.set_pattern("[{state}] %v");
+
+    log.info("Loading configuration");
+    state = "ready";
+    log.info("Waiting for work");
+}
+```
+
+```text
+[starting] Loading configuration
+[ready] Waiting for work
+```
+
+[Custom fields](lwlog/include/details/pattern/custom_field.h) refer to variables of type `bool`, `int`, `float`, `double`, `std::string` or `std::string_view`. Keep the name and referenced variable alive while the sink uses them. Async workers read fields when rendering. Pass changing values as message arguments when you need a snapshot at the call site.
+
+For a custom representation, pass a function pointer as the third argument. Write at most `size` bytes and return the number written. This example renders a boolean as `up` or `down`.
+
+```cpp
+#include <lwlog.h>
+#include <cstring>
+
+std::size_t format_status(const lwlog::details::custom_value& value,
+                          char* out, std::size_t size)
+{
+    const bool up = std::get<std::reference_wrapper<bool>>(value).get();
+    const std::string_view text = up ? "up" : "down";
+    if (text.size() > size) return 0;
+    std::memcpy(out, text.data(), text.size());
+    return text.size();
+}
+
+int main()
+{
+    bool online = true;
+    lwlog::console_logger log{"network"};
+    log.add_custom_field("status", online, format_status);
+    log.set_pattern("[{status}] %v");
+    log.info("Gateway");
 }
 ```
 
 ## Topics
-***lwlog*** allows you to categorize log messages into different topics. This can be useful for filtering and organizing log messages, making it easier to manage and analyze logs in complex applications. Topics are straightforward to use, you create a topic and give it a name, and when needed, you end the topic. Topics can contain subtopics, which are simply topics created after a topic that hasn't been ended.
+
+Use `start_topic` before logging with `{topic}`. Keep topic names alive. This synchronous example returns from a child topic to its parent.
+
 ```cpp
-#include "lwlog.h"
+#include <lwlog.h>
 
 int main()
 {
-	auto console = std::make_shared<lwlog::console_logger>("CONSOLE");
-
-	console->set_pattern("{full_topic} .red([%T] [%n]) .level([%l]): .cyan(%v)");
-
-	console->start_topic("Main Topic");
-	{
-		console->start_topic("Sub Topic");
-		{
-			console->critical("Message in both topics");
-		}
-		console->end_topic();
-
-		console->critical("Message in main topic");
-	}
-	console->end_topic();
-	
-	return 0;
+    lwlog::console_logger log{"engine"};
+    log.start_topic("engine");
+    log.set_pattern("[{topic}] %v");
+    log.start_topic("graphics");
+    log.info("Loaded shaders");
+    log.end_topic();
+    log.info("Ready");
 }
 ```
-##### Output
+
+```text
+[graphics] Loaded shaders
+[engine] Ready
 ```
-Main Topic/Sub Topic [19:44:50] [CONSOLE] [critical]: Message in both topics
-Main Topic [19:44:50] [CONSOLE] [critical]: Message in main topic
-```
-## Custom attributes
-Attributes serve as dynamic placeholders within log messages, providing a flexible way to include additional context or data. Each attribute consists of three main components:
-1. **Flag:** A unique identifier for the attribute, used to denote its presence within the log pattern.
-2. **Value:** A reference to the variable that holds the data to be logged. This can be any type of data that you wish to include in your log messages.
-3. **Callback Function:** A function responsible for converting the attribute’s value to a string representation, ensuring it can be seamlessly incorporated into the log message. This function must always return a string.
-### Default and Custom Callback Functions
-- **Default Callback:** If no callback function is explicitly provided for an attribute, lwlog will utilize a default callback. This default function is capable of handling basic data types, including all arithmetic types and strings.
-- **Custom Callback:** For more complex data types, specific formatting requirements, or if some operation on the value needs to be done, you can provide a custom callback function. This enables tailored string conversion to ensure your logged data appears exactly as you need it.
 
-When a log message is being formatted, ***lwlog*** will identify instances of the attribute's flag within the log pattern. The callback function is then invoked with the attribute's value, and the resulting string replaces the flag in the log pattern.
-```cpp
-#include "lwlog.h"
+The separator defaults to `/` and can be changed with `set_topic_separator`. The registry uses an 8-bit index. Leave a valid topic active when rendering a topic field. Ending the root topic underflows that index.
 
-int main()
-{
-	std::string current_status = "inactive";
-	
-	auto console = std::make_shared<lwlog::console_logger>("CONSOLE");
-	console->add_attribute("{status}", current_status);
-	console->set_pattern("{status} --- [%T] [%n] [%l]: %v");
-	
-	current_status = "active";
-	console->info("First info message");
-	
-	return 0;
-}
-```
-##### Output
-```active --- [19:44:50] [CONSOLE] [info]: First info message```
-## Raw Logging
-You can also log raw messages without any formatting and metadata. This is particularly useful when you want to print a newline or a string of characters for separation, as shown in the following example, or you simply want to print without any pattern formatting. Keep in mind that new line is not appended by default, so that should be done manually.
-```cpp
-#include "lwlog.h"
+**Current limitation.** Avoid `{full_topic}` and `%,` on this branch. The [field resolver](lwlog/include/details/pattern/executor/field_resolver.h) returns a view into a temporary string for the joined path.
 
-int main()
-{
-	auto console = std::make_shared<lwlog::console_logger>("CONSOLE");
-
-	console->raw("------------\n");
-	console->raw("\n");
-	console->raw("------------\n");
-	
-	return 0;
-}
-```
-##### Output
-```
-------------
-
-------------
-```
-## Multiple sinks (compile-time)
-```cpp
-#include "lwlog.h"
-
-int main()
-{
-	auto logger = std::make_shared<
-		lwlog::logger<
-			lwlog::default_memory_buffer_limits,
-			lwlog::synchronous_policy,
-			lwlog::default_flush_policy,
-			lwlog::single_threaded_policy,
-			lwlog::sinks::stdout_sink,
-      		lwlog::sinks::file_sink
-			>
-		>("LOGGER", "C:/Users/user/Desktop/LogFolder/LOGS.txt");
-
-	// Color attributes will be ignored for the file sink
-	logger->set_pattern("[%T] [%n] [%l]: %v");
-	// Log message will be distributed to both sinks
-	logger->critical("First critical message");
-	
-	return 0;
-}
-```
-## Multiple sinks (runtime)
-```cpp
-#include "lwlog.h"
-
-int main()
-{
-	auto console_sink 	= std::make_shared<lwlog::sinks::stdout_sink<lwlog::single_threaded_policy>>();
-	auto file_sink 		= std::make_shared<lwlog::sinks::file_sink<lwlog::single_threaded_policy>>("C:/Users/user/Desktop/LogFolder/LOGS.txt");
-	lwlog::sink_list sinks 	= { console_sink, file_sink };
-
-	auto logger_iterator 	= std::make_shared<lwlog::basic_logger<>>("ITERATOR", sinks.begin(), sinks.end());
-	auto logger_sink_list 	= std::make_shared<lwlog::basic_logger<>>("SINK_LIST", sinks);
-	auto logger_single_sink = std::make_shared<lwlog::basic_logger<>>("SINGLE_SINK", console_sink);
-	
-	auto logger_combined = std::make_shared<
-		lwlog::logger<
-			lwlog::default_memory_buffer_limits,
-			lwlog::synchronous_policy,
-			lwlog::default_flush_policy,
-			lwlog::single_threaded_policy,
-			lwlog::sinks::stdout_sink
-			>
-		>("COMBINED", file_sink);
-
-	return 0;
-}
-```
 ## Creating your own sink
-As already mentioned, ***lwlog*** is extremely easy to extend, making it straightforward to add your own custom sinks. Below, we walk through the process of creating a custom sink, using ```lwlog::sinks::stdout_sink``` as a practical example.
-### Step 1: Inherit from the Base Sink Class
-Begin by inheriting from ```lwlog::sinks::sink```, which serves as the base class for all sinks in ***lwlog***. Your custom sink class should also implement the ```sink_it()``` method, which is responsible for outputting the log message.
+
+Derive from `lwlog::sinks::sink<EnableAnsiColors, BufferLimits, ThreadingPolicy>` and implement both `sink_it` overloads. The first receives a record, the second receives raw text. This sink sends both to `std::clog`.
+
 ```cpp
-namespace lwlog::sinks
-{
-	template<typename BufferLimits, typename FlushPolicy, typename ThreadingPolicy>
-	class stdout_sink 
-		: public sink<true, BufferLimits, ThreadingPolicy>
-		, private details::stream_writer<FlushPolicy>
-	{
-		// ...
-	};
-}
-```
-In the example above, ```stdout_sink``` inherits from ```lwlog::sinks::sink``` and has three template parameters to handle the buffer limits, flush policy, and the threading policy respectively.
-### Step 2: Configure ANSI Color Support
-The first template parameter for ```lwlog::sinks::sink``` indicates whether the sink supports ANSI colors. Set this to true for console sinks that utilize console-specific color codes. If set to false, the sink will ignore color flags in the pattern.
-### Step 3: Implement the sink_it() Function
-The ```sink_it()``` function is where your sink handles the log message. It has two overloads, one receives a ```const details::record&```, representing the log message, and one receives an ```std::string_view```, representing a raw, non-formatted message.
-```cpp
-template<typename FlushPolicy, typename ThreadingPolicy>
-void stdout_sink<FlushPolicy, ThreadingPolicy>::sink_it(const details::record<BufferLimits>& record)
-{
-	sink_t::m_current_level = record.log_level;
-	details::stream_writer<FlushPolicy>::write(sink_t::m_pattern.compile(record));
-	sink_t::m_pattern.reset_pattern();
-}
+#include <lwlog.h>
+#include <iostream>
 
 template<typename BufferLimits, typename FlushPolicy, typename ThreadingPolicy>
-void stdout_sink<BufferLimits, FlushPolicy, ThreadingPolicy>::sink_it(std::string_view message)
+class clog_sink : public lwlog::sinks::sink<false, BufferLimits, ThreadingPolicy>
 {
-	details::stream_writer<FlushPolicy>::write(message);
+public:
+    void sink_it(const lwlog::details::record& record) override
+    {
+        sink_it(this->m_pattern.compile(record));
+    }
+
+    void sink_it(std::string_view text) override
+    {
+        std::clog << text;
+    }
+};
+
+int main()
+{
+    lwlog::basic_logger<clog_sink> log{"app"};
+    log.set_pattern("[{name}] %v");
+    log.info("Ready");
+    log.raw("Done\n");
 }
 ```
-In the first function function overload:
-1. Set the current severity level to allow for level-based colors.
-2. Compile the log message using the pattern.
-3. Output the formatted message. You can utilize a writer class as shown in the example, or handle the writing directly within this function.
-4. Because of the static buffer nature of the logger, you need to reset the pattern in order to avoid old data from previous a previous log bleeding into the new log.
 
-In the second function function overload:
-1. Output the message. Nothing more needs to be done, since raw logs do not keep log level, patterns, and meta data.
-### Step 4: Handle Flushing (For Stream-Based Sinks)
-If your sink is stream-based (e.g., writing to stdout, stderr, or a file), you should also consider a flushing policy. While the flush policy needs to be provided as part of the interface, it might not be applicable if your sink sends data in a non-stream-based manner.
-### Full Example
-```cpp
-namespace lwlog::sinks
-{
-	template<typename BufferLimits, typename FlushPolicy, typename ThreadingPolicy>
-	class stdout_sink 
-		: public sink<true, BufferLimits, ThreadingPolicy>
-		, private details::stream_writer<FlushPolicy>
-	{
-	private:
-		using sink_t = sink<true, BufferLimits, ThreadingPolicy>;
+Consume or copy the formatted view before the sink reuses its buffer. A custom sink controls its own output and flushing. The example uses the stream's normal buffering.
 
-	public:
-		stdout_sink();
-		void sink_it(const details::record<BufferLimits>& record) override;
-		void sink_it(std::string_view message) override;
-	};
+## Performance
 
-	template<typename BufferLimits, typename FlushPolicy, typename ThreadingPolicy>
-	stdout_sink<BufferLimits, FlushPolicy, ThreadingPolicy>::stdout_sink()
-		: details::stream_writer<FlushPolicy>(stdout)
-	{}
+For a fixed output layout, configure the pattern once. Each sink keeps its own compiled instructions and output buffer. Numeric message arguments use `std::to_chars` directly in the message buffer. Small messages can stay in inline storage, while longer messages and output lines can allocate. Changing the pattern or adding sinks also has a setup cost.
 
-	template<typename BufferLimits, typename FlushPolicy, typename ThreadingPolicy>
-	void stdout_sink<BufferLimits, FlushPolicy, ThreadingPolicy>::sink_it(const details::record<BufferLimits>& record)
-	{
-		sink_t::m_current_level = record.log_level;
-		details::stream_writer<FlushPolicy>::write(sink_t::m_pattern.compile(record));
-		sink_t::m_pattern.reset_pattern();
-	}
+For file throughput, try buffered flushing first. For async bursts, size the queue for the gap between incoming and outgoing messages. Larger queues absorb longer bursts but increase memory use, especially when you also increase the argument budget per entry.
 
-	template<typename BufferLimits, typename FlushPolicy, typename ThreadingPolicy>
-	void stdout_sink<BufferLimits, FlushPolicy, ThreadingPolicy>::sink_it(std::string_view message)
-	{
-		details::stream_writer<FlushPolicy>::write(message);
-	}
-}
-```
-### Example for custom sink
-```cpp
-#include "sink.h"
-#include "policy/sink_color_policy.h"
+## Benchmarks
 
-namespace lwlog::sinks
-{
-	template<typename BufferLimits, typename FlushPolicy, typename ThreadingPolicy>
-	class new_custom_sink
-		: public sink</*EnableAnsiColors*/, BufferLimits, ThreadingPolicy>
-	{
-		using sink_t = sink</*EnableAnsiColors*/, BufferLimits, ThreadingPolicy>;
+The [earlier picobench comparisons](https://github.com/ChristianPanov/lwlog/blob/2b5c1d7741d556d03021dc829b8f3d6c659f14f0/README.md#benchmarks) are historical. The current sandbox demonstrates the API and times a single call. To measure this branch, warm up the logger, time batches of calls and report producer latency separately from the time to drain the queue and close the output. Compare runs with the same pattern, sink, flush policy and number of delivered messages.
 
-	public:
-		void sink_it(const details::record<BufferLimits>& record) override
-		{
-        	sink_t::m_current_level = record.log_level;
-			// sink message to somewhere
-			sink_t::m_pattern.reset_pattern();
-		}
+## Platforms and compilers
 
-		void sink_it(std::string_view message) override
-		{
-			// sink message to somewhere
-		}
-	};
-}
-```
-## Local Time
-By default ***lwlog*** uses UTC time for its time-based attributes. However, you can also use your local time by building the logger with the ```LWLOG_LOCALTIME``` macro, or simply by defining it before including the  ***lwlog*** headers in your project.
-### Example for building with macro
-```
-cmake -B <Build Directory> -S <Directory of CMakeLists.txt> \
-    -DCMAKE_INSTALL_PREFIX=<Installation Directory> \
-    -DCMAKE_CXX_FLAGS="-DLWLOG_LOCALTIME"
-```
-# Performance
-So how does ***lwlog*** achieve this performance? In the following section, I will break down all the performance-enhancing decisions that I've made.
-### Static Buffers
-Dynamic allocations are usually not preferable when performance is the focus or you are dealing with memory-constrained environments like embedded. They are non-deterministic due to possible memory fragmentation which could cause big delay spikes, they could fail at any time, they could cause memory leaks, and generally have a performance overhead. 
+[![Windows (master)](https://github.com/ChristianPanov/lwlog/actions/workflows/windows.yml/badge.svg?branch=master)](https://github.com/ChristianPanov/lwlog/actions/workflows/windows.yml)
+[![Linux (master)](https://github.com/ChristianPanov/lwlog/actions/workflows/linux.yml/badge.svg?branch=master)](https://github.com/ChristianPanov/lwlog/actions/workflows/linux.yml)
+[![macOS (master)](https://github.com/ChristianPanov/lwlog/actions/workflows/macOS.yml/badge.svg?branch=master)](https://github.com/ChristianPanov/lwlog/actions/workflows/macOS.yml)
 
-To solve these issues, ***lwlog*** uses pre-allocated static buffers for all of its string operations. When a log is registered, its log message and it's format data is passed into a specific buffer which is shared through all log messages, and its processed and formatted in-place, without any dynamic allocations.
+The badges above track `master`. The [workflow definitions](.github/workflows) cover these build configurations. See the [Actions runs](https://github.com/ChristianPanov/lwlog/actions) for results by branch.
 
-Still, careful consideration needs to be taken here, because this buffer's management can become very tricky, especially with heavy workload and if you are doing asynchronous logging. It needs to be ensured that no old data from a previous log will bleed into a new log, for example, since all hundreds of thousands of logs which might be called at different times from different threads, will be goind through the same static buffer and will have to be properly formatted with their respective format data. Therefore, if simplicity is more desirable than performance and efficiency, this approach might not be appropriate, since a lot of things could go wrong and it's harder to debug.
-### Asynchronous logging
-Asynchronous logging is a very interesting topic because a lot of decisions need to be made and a lot of factors to be taken into account. For one, do we need a bounded or a dynamic queue, and what type of queue in terms of producer-consumer model.
-Cache efficiency is a topic of its own and ensuring atomicity of operations is not exactly a trivial task. Let's look at how ***lwlog*** handles all of that.
-#### Queue Concurrency Model
-As mentioned before, ***lwlog*** takes a smart approach in implementing the queue, internally selecting between the *SPSC (Single Producer Single Consumer)* and *MPSC (Multiple Producer Single Consumer)* models based on the configured thread-safety of the logger. This automatic selection mechanism significantly cuts down unnecessary overhead while ensuring robust atomicity where it matters the most.
-#### Cache Efficiency
-The queue contains two atomic variables for the current write and read index, a very standard and straightforward detail of ring buffer implementations. However, that approach introduces the problem of false sharing when multiple threads read and modify them. False sharing occurs when variables are situated closely in memory, causing them to reside on the same cache line. This results in frequent and unnecessary cache invalidations, leading to suboptimal performance. To mitigate this, ***lwlog*** aligns the read and write indices to cache lines using **alignas(64)**, based on the assumption of a **64-byte** cache line size — a common characteristic of modern CPU architectures. This alignment ensures that these indices remain isolated from each other in terms of cache lines, effectively eliminating false sharing. The result is a more efficient utilization of the CPU cache, translating to enhanced overall performance.
-```cpp
-static constexpr auto cache_line_size{ std::hardware_destructive_interference_size };
+| Platform | Toolchains |
+| --- | --- |
+| Windows x64 | MSVC, Clang, MinGW (MINGW64 and UCRT64) |
+| Linux x64 | GCC, Clang, Intel oneAPI |
+| Linux ARM64 | GCC, Clang |
+| macOS | Apple Clang |
 
-alignas(cache_line_size) std::atomic_size_t m_write_index{};
-alignas(cache_line_size) std::atomic_size_t m_read_index{};
-```
-#### Atomicity
-Due to the multithreaded nature of asynchronous logging, atomicity of operations needs to be ensured, meaning operations to be executed without any interference from concurrent operations. That's commonly handled with mutexes and locks, however, they introduce overhead due to frequent context switches and cache coherency protocols. ***lwlog*** solves this problem by making the queue lock-free. Lock-free data structures use atomic operations to ensure atomicity instead of mutexes and locking mechanisms. This significantly reduces contention between threads, which reduces cache line invalidations that lead to stalled CPU cycles, increased memory traffic, and delayed execution.
-#### Memory Order
-Atomic operations on the other hand are trickier to get right due to memory ordering. Memory ordering refers to the order in which atomic operations are executed with respect to other atomic operations. Atomic loads and stores have a default ordering, which provides the strongest guarantee of sequential consistency. However, most of the time weaker ordering, which introduces much less overhead, would suffice. So, choosing the right ordering instead of over-specifying by relying on the default one will lead to performance benefits. Under-specifying, however, is also dangerous because it can lead to very subtle bugs. ***lwlog*** chooses the least strict memory ordering needed for the given operation, eliminating unnecessary overhead while still providing the correct sequential consistency.
-#### Thread Affinity
-Thread affinity is another key performance optimization employed by ***lwlog***. By allowing the logging thread to be bound to specific CPU cores, ***lwlog*** ensures better cache locality and reduces the overhead of context switching. This is particularly beneficial in systems with multiple cores or NUMA(Non-Uniform Memory Access) architectures.
-By default, ***lwlog*** does not bind the thread to any specific core, leaving the operating system free to manage thread placement. However, advanced users can configure the thread affinity mask to restrict logging operations to specific cores, enhancing performance for scenarios that demand predictable execution or reduced latency.
-### Pattern Formatting
-Formatting tends to be a bottleneck in logging since parsing and formatting imply a lot of consecutive searches and replaces in strings. Most of the time, that cost is mitigated by simply handing it off to a background thread to do the processing. However, a smarter approach could be taken by analyzing what operations actually have to happen every time a log function is called and what operations could happen only once for the lifetime of the given pattern.\
-Having that in mind, the formatting pattern is parsed only once, completely off the log call site. Log call functions are solely responsible for replacing the flags with their respective values, significantly reducing the workload on each log call. This design choice ensures that we are not parsing the pattern repetitively, a task that would otherwise impose additional performance overhead on every log action.\
-Similarly, color flags are processed immediately after the pattern flags have been parsed, ensuring that this operation is performed just once and not repeated on every log call.
-#### Pattern compilation process
-Here is a step-by-step breakdown of the pattern compilation process, all that happens **OFF** the log call site:
-1. **Set the Pattern:** The user defines the desired pattern.
-2. **Parse Flags:** The flags within the pattern are parsed. Only the necessary formatters are instantiated and stored for future use.
-3. **Alignment Specifications:** The alignment specifications for each formatter are parsed, capturing necessary details such as the alignment side, width, and fill character.
-4. **Process Color Flags:** All color-related flags are parsed and replaced with their respective values(ANSI escape color codes).
-   
-When a log function is called, the stored formatters are invoked, applying the predetermined pattern and alignment specifications - simple string replacement which is optimized to invoke as few replaces as possible, to generate the final formatted log message. And that's the only thing that happens on the log call site.
-### Console output(stdout, stderr)
-I/O in logging solutions is the second biggest, if not the biggest, performance bottleneck. Spewing data in the form of a human-readable medium(text) is heavy-duty.\
-A simple solution would be to increase the stream buffer size manually to avoid unnecessary flushes and provide a higher throughput. However, that solution does not come without its drawbacks. In memory-constrained environments, the increase in memory usage due to the enlarged buffer might be problematic, and sometimes portions of data might come out truncated or displayed incorrectly, so keep that in mind, and give additional attention to the size of the buffer for your specific case and constraints.
-```cpp
-std::setvbuf(stdout, NULL, _IOFBF, 4194304);
-std::fwrite("Hello, World!", 14, 1, stdout);
-```
-### Heuristics
-Heuristics are logical shortcuts, approximate assumptions, that trade optimality, completeness, accuracy, or precision for speed. They provide a plausible and quicker solution rather than a guaranteed one. These educated guesses often eliminate the need for expensive computations, tapping into the power of implication and trend analysis to derive quick, plausible results. In practice, heuristics are like the seasoned intuition of an expert, cutting through the noise and focusing on what truly matters to make swift decisions.
+<details>
+<summary>Project quality reports</summary>
+
+[![Codacy Badge](https://api.codacy.com/project/badge/Grade/05f2384593ed49bbaa51fa2516793d99)](https://app.codacy.com/gh/ChristianPanov/lwlog?utm_source=github.com&utm_medium=referral&utm_content=ChristianPanov/lwlog&utm_campaign=Badge_Grade)
+[![CodeFactor](https://www.codefactor.io/repository/github/christianpanov/lwlog/badge)](https://www.codefactor.io/repository/github/christianpanov/lwlog)
+[![SonarCloud](https://sonarcloud.io/images/project_badges/sonarcloud-black.svg)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
+[![Bugs](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=bugs)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
+[![Code Smells](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=code_smells)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
+[![Vulnerabilities](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=vulnerabilities)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
+[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
+[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
+[![Technical Debt](https://sonarcloud.io/api/project_badges/measure?project=ChristianPanov_lwlog&metric=sqale_index)](https://sonarcloud.io/summary/new_code?id=ChristianPanov_lwlog)
+
+</details>
+
+## Why yet another logging library?
+
+_Another logging library, how boring, right, as If we don't see a new one each week. So why do I keep shoving it down your throats for a drop of recognition? I will cut short on the speed or code simplicity that every other logging library boasts about. The actual importance of the library lies within its meaning to me. This library has served as a pivotal factor in my journey to becoming a software craftsman. I can say that I am proud of what I've made, for it's an extension of my essence, a reflection of my discipline, perseverance, my desire for perfection and improvement, most importantly, of my love of the process, love of the craft. Anything born of these qualities sheds its ugly skin, and something better emerges from within, a natural consequence of loving the journey more than the destination itself - inevitable metamorphosis to something greater._
+
+_No matter what you do or say, there will always be people who hold a different view. It might always happen that you were in the wrong or that you could have done better. Anyone could take away the joy of your creation. However, no one can take away the hours you've spent crafting it, no one can take away the hours you've spent studying and learning in the process, no one can take away the times when you've felt the pride-inducing adrenaline rush when you faced a challenge that was out of your league, were stubborn enough not to give up, and actually did it. No one can take away any of that, any of the things that should make you proud. That's what real craftsmanship is - taking pride in what you do with all your heart and being too stubborn to give up on the currently impossible, it is an act of self expression that transcends simple interest and mindless action._
+
+## License
+
+[MIT](LICENSE)
