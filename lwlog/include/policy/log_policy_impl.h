@@ -137,7 +137,7 @@ namespace lwlog
                 {
                     bool consumed_any{ false };
 
-                    while (backend.queue.try_consume_batch<8>(
+                    while (backend.queue.template try_consume_batch<8>(
                         [&backend, &consumed_any](const queue_item_t<BufferLimits, ConcurrencyModelPolicy>& item)
                         {
                             consumed_any = true;

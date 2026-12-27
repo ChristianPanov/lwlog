@@ -13,10 +13,8 @@ namespace lwlog::details
 
     template<std::size_t Capacity, typename T, typename OverflowPolicy, typename ConcurrencyModelPolicy>
     template<typename ...Args>
-    bool bounded_queue<Capacity, T, OverflowPolicy, ConcurrencyModelPolicy>::try_enqueue(Args && ...args)
+    bool bounded_queue<Capacity, T, OverflowPolicy, ConcurrencyModelPolicy>::try_enqueue(std::size_t write_index, Args&& ...args)
     {
-        const std::size_t write_index{ m_write_index.load(std::memory_order_relaxed) };
-
         if (write_index - m_cached_read_index >= Capacity)
         {
             m_cached_read_index = m_read_index.load(std::memory_order_acquire);
@@ -37,7 +35,9 @@ namespace lwlog::details
     void bounded_queue<Capacity, T, OverflowPolicy, ConcurrencyModelPolicy>::enqueue_impl(
         [[maybe_unused]] spsc_model_policy, Args&&... args)
     {
-        while (!this->try_enqueue(std::forward<Args>(args)...))
+        const std::size_t write_index{ m_write_index.load(std::memory_order_relaxed) };
+
+        while (!this->try_enqueue(write_index, std::forward<Args>(args)...))
         {
             if constexpr (OverflowPolicy::block_on_full)
             {
@@ -62,9 +62,10 @@ namespace lwlog::details
                 LWLOG_CPU_PAUSE();
             }
 
-            const bool enqueued{ this->try_enqueue(std::forward<Args>(args)...) };
+            const std::size_t write_index{ m_write_index.load(std::memory_order_relaxed) };
+            const bool enqueued{ this->try_enqueue(write_index, std::forward<Args>(args)...) };
 
-            m_mpsc_lock.clear();
+            m_mpsc_lock.clear((std::memory_order_release);
 
             if(enqueued)
             {

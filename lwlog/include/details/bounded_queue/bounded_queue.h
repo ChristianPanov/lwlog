@@ -25,7 +25,7 @@ namespace lwlog::details
         bool is_empty() const;
 
     private:
-        template<typename... Args> bool try_enqueue(Args&&... args);
+        template<typename... Args> bool try_enqueue(std::size_t write_index, Args&&... args);
         template<typename... Args> void enqueue_impl([[maybe_unused]] spsc_model_policy, Args&&... args);
         template<typename... Args> void enqueue_impl([[maybe_unused]] mpsc_model_policy, Args&&... args);
 
