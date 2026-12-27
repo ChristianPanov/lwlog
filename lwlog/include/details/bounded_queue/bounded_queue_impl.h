@@ -65,7 +65,7 @@ namespace lwlog::details
             const std::size_t write_index{ m_write_index.load(std::memory_order_relaxed) };
             const bool enqueued{ this->try_enqueue(write_index, std::forward<Args>(args)...) };
 
-            m_mpsc_lock.clear((std::memory_order_release);
+            m_mpsc_lock.clear(std::memory_order_release);
 
             if(enqueued)
             {
