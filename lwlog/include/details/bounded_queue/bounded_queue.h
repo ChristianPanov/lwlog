@@ -19,12 +19,13 @@ namespace lwlog::details
         template<typename... Args>
         void enqueue(Args&&... args);
 
-        template<typename Fn>
-        bool try_consume_one(Fn&& fn);
+        template<std::size_t BatchSize, typename Fn>
+        bool try_consume_batch(Fn&& fn);
 
         bool is_empty() const;
 
     private:
+        template<typename... Args> bool try_enqueue(Args&&... args);
         template<typename... Args> void enqueue_impl([[maybe_unused]] spsc_model_policy, Args&&... args);
         template<typename... Args> void enqueue_impl([[maybe_unused]] mpsc_model_policy, Args&&... args);
 

@@ -12,26 +12,33 @@ namespace lwlog::details
     }
 
     template<std::size_t Capacity, typename T, typename OverflowPolicy, typename ConcurrencyModelPolicy>
+    template<typename ...Args>
+    bool bounded_queue<Capacity, T, OverflowPolicy, ConcurrencyModelPolicy>::try_enqueue(Args && ...args)
+    {
+        const std::size_t write_index{ m_write_index.load(std::memory_order_relaxed) };
+
+        if (write_index - m_cached_read_index >= Capacity)
+        {
+            m_cached_read_index = m_read_index.load(std::memory_order_acquire);
+            if (write_index - m_cached_read_index >= Capacity)
+            {
+                return false;
+            }
+        }
+
+        m_storage.construct_at(write_index, std::forward<Args>(args)...);
+        m_write_index.store(write_index + 1, std::memory_order_release);
+
+        return true;
+    }
+
+    template<std::size_t Capacity, typename T, typename OverflowPolicy, typename ConcurrencyModelPolicy>
     template<typename... Args>
     void bounded_queue<Capacity, T, OverflowPolicy, ConcurrencyModelPolicy>::enqueue_impl(
         [[maybe_unused]] spsc_model_policy, Args&&... args)
     {
-        const std::size_t write_index{ m_write_index.load(std::memory_order_relaxed) };
-
-        for (;;)
+        while (!this->try_enqueue(std::forward<Args>(args)...))
         {
-            if (write_index - m_cached_read_index < Capacity) 
-            { 
-                break;
-            }
-
-            m_cached_read_index = m_read_index.load(std::memory_order_acquire);
-
-            if (write_index - m_cached_read_index < Capacity) 
-            { 
-                break; 
-            }
-
             if constexpr (OverflowPolicy::block_on_full)
             {
                 LWLOG_CPU_PAUSE();
@@ -41,9 +48,6 @@ namespace lwlog::details
                 return;
             }
         }
-
-        m_storage.construct_at(write_index, std::forward<Args>(args)...);
-        m_write_index.store(write_index + 1, std::memory_order_release);
     }
 
     template<std::size_t Capacity, typename T, typename OverflowPolicy, typename ConcurrencyModelPolicy>
@@ -58,24 +62,14 @@ namespace lwlog::details
                 LWLOG_CPU_PAUSE();
             }
 
-            const std::size_t write_index{ m_write_index.load(std::memory_order_relaxed) };
+            const bool enqueued{ this->try_enqueue(std::forward<Args>(args)...) };
 
-            if (write_index - m_cached_read_index >= Capacity)
+            m_mpsc_lock.clear();
+
+            if(enqueued)
             {
-                m_cached_read_index = m_read_index.load(std::memory_order_acquire);
-            }
-
-            if (write_index - m_cached_read_index < Capacity)
-            {
-                m_storage.construct_at(write_index, std::forward<Args>(args)...);
-                m_write_index.store(write_index + 1, std::memory_order_release);
-
-                m_mpsc_lock.clear(std::memory_order_release);
-
                 return;
             }
-
-            m_mpsc_lock.clear(std::memory_order_release);
 
             if constexpr (OverflowPolicy::block_on_full)
             {
@@ -89,10 +83,12 @@ namespace lwlog::details
     }
 
     template<std::size_t Capacity, typename T, typename OverflowPolicy, typename ConcurrencyModelPolicy>
-    template<typename Fn>
-    bool bounded_queue<Capacity, T, OverflowPolicy, ConcurrencyModelPolicy>::try_consume_one(Fn&& fn)
+    template<std::size_t BatchSize, typename Fn>
+    bool bounded_queue<Capacity, T, OverflowPolicy, ConcurrencyModelPolicy>::try_consume_batch(Fn&& fn)
     {
-        const std::size_t read_index{ m_read_index.load(std::memory_order_relaxed) };
+        static_assert(BatchSize > 0);
+
+        std::size_t read_index{ m_read_index.load(std::memory_order_relaxed) };
 
         if (m_cached_write_index == read_index)
         {
@@ -104,12 +100,20 @@ namespace lwlog::details
             }
         }
 
-        const T& item{ *m_storage.ptr_at(read_index) };
+        const auto available_items{ m_cached_write_index - read_index };
+        const auto count{ (std::min)(BatchSize, available_items) };
 
-        std::forward<Fn>(fn)(item);
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            const T& item{ *m_storage.ptr_at(read_index) };
+            fn(item);
 
-        m_storage.destroy_at(read_index);
-        m_read_index.store(read_index + 1, std::memory_order_release);
+            m_storage.destroy_at(read_index);
+
+            ++read_index;
+        }
+
+        m_read_index.store(read_index, std::memory_order_release);
 
         return true;
     }
