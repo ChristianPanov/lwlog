@@ -51,8 +51,7 @@ namespace lwlog
 
 	private:
 		std::string_view m_name;
-		typename LogExecutionPolicy::template backend<BufferLimits, 
-			typename ThreadingPolicy::concurrency_model_policy> m_backend;
+		typename LogExecutionPolicy::template backend<BufferLimits, typename ThreadingPolicy> m_backend;
 	};
 }
 

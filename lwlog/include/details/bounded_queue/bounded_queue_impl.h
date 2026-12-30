@@ -4,36 +4,9 @@
 
 namespace lwlog::details
 {
-    template<std::size_t Capacity, typename T, typename OverflowPolicy, typename ConcurrencyModelPolicy>
+    template<std::size_t Capacity, typename T, typename OverflowPolicy>
     template<typename... Args>
-    void bounded_queue<Capacity, T, OverflowPolicy, ConcurrencyModelPolicy>::enqueue(Args&&... args)
-    {
-        this->enqueue_impl(ConcurrencyModelPolicy{}, std::forward<Args>(args)...);
-    }
-
-    template<std::size_t Capacity, typename T, typename OverflowPolicy, typename ConcurrencyModelPolicy>
-    template<typename ...Args>
-    bool bounded_queue<Capacity, T, OverflowPolicy, ConcurrencyModelPolicy>::try_enqueue(std::size_t write_index, Args&& ...args)
-    {
-        if (write_index - m_cached_read_index >= Capacity)
-        {
-            m_cached_read_index = m_read_index.load(std::memory_order_acquire);
-            if (write_index - m_cached_read_index >= Capacity)
-            {
-                return false;
-            }
-        }
-
-        m_storage.construct_at(write_index, std::forward<Args>(args)...);
-        m_write_index.store(write_index + 1, std::memory_order_release);
-
-        return true;
-    }
-
-    template<std::size_t Capacity, typename T, typename OverflowPolicy, typename ConcurrencyModelPolicy>
-    template<typename... Args>
-    void bounded_queue<Capacity, T, OverflowPolicy, ConcurrencyModelPolicy>::enqueue_impl(
-        [[maybe_unused]] spsc_model_policy, Args&&... args)
+    void bounded_queue<Capacity, T, OverflowPolicy>::enqueue(Args&&... args)
     {
         const std::size_t write_index{ m_write_index.load(std::memory_order_relaxed) };
 
@@ -50,42 +23,28 @@ namespace lwlog::details
         }
     }
 
-    template<std::size_t Capacity, typename T, typename OverflowPolicy, typename ConcurrencyModelPolicy>
-    template<typename... Args>
-    void bounded_queue<Capacity, T, OverflowPolicy, ConcurrencyModelPolicy>::enqueue_impl(
-        [[maybe_unused]] mpsc_model_policy, Args&&... args)
+    template<std::size_t Capacity, typename T, typename OverflowPolicy>
+    template<typename ...Args>
+    bool bounded_queue<Capacity, T, OverflowPolicy>::try_enqueue(std::size_t write_index, Args&& ...args)
     {
-        for (;;)
+        if (write_index - m_cached_read_index >= Capacity)
         {
-            while (m_mpsc_lock.test_and_set(std::memory_order_acquire))
+            m_cached_read_index = m_read_index.load(std::memory_order_acquire);
+            if (write_index - m_cached_read_index >= Capacity)
             {
-                LWLOG_CPU_PAUSE();
-            }
-
-            const std::size_t write_index{ m_write_index.load(std::memory_order_relaxed) };
-            const bool enqueued{ this->try_enqueue(write_index, std::forward<Args>(args)...) };
-
-            m_mpsc_lock.clear(std::memory_order_release);
-
-            if(enqueued)
-            {
-                return;
-            }
-
-            if constexpr (OverflowPolicy::block_on_full)
-            {
-                LWLOG_CPU_PAUSE();
-            }
-            else
-            {
-                return;
+                return false;
             }
         }
+
+        m_storage.construct_at(write_index, std::forward<Args>(args)...);
+        m_write_index.store(write_index + 1, std::memory_order_release);
+
+        return true;
     }
 
-    template<std::size_t Capacity, typename T, typename OverflowPolicy, typename ConcurrencyModelPolicy>
+    template<std::size_t Capacity, typename T, typename OverflowPolicy>
     template<std::size_t BatchSize, typename Fn>
-    bool bounded_queue<Capacity, T, OverflowPolicy, ConcurrencyModelPolicy>::try_consume_batch(Fn&& fn)
+    bool bounded_queue<Capacity, T, OverflowPolicy>::try_consume_batch(Fn&& fn)
     {
         static_assert(BatchSize > 0);
 
@@ -119,8 +78,8 @@ namespace lwlog::details
         return true;
     }
 
-    template<std::size_t Capacity, typename T, typename OverflowPolicy, typename ConcurrencyModelPolicy>
-    bool bounded_queue<Capacity, T, OverflowPolicy, ConcurrencyModelPolicy>::is_empty() const
+    template<std::size_t Capacity, typename T, typename OverflowPolicy>
+    bool bounded_queue<Capacity, T, OverflowPolicy>::is_empty() const
     {
         return m_read_index.load(std::memory_order_relaxed) == m_write_index.load(std::memory_order_acquire);
     }

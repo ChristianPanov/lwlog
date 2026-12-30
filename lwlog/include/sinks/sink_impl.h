@@ -10,7 +10,7 @@ namespace lwlog::sinks
 			details::os::terminal::enable_colors();
 		}
 
-		m_pattern.set_pattern("[%d, %T] [%l] [%n]: %v", EnableAnsiColors);
+		m_pattern.set_pattern("[%d, %T] [%l]: %v", EnableAnsiColors);
 	}
 
 	template<bool EnableAnsiColors, typename BufferLimits, typename ThreadingPolicy>

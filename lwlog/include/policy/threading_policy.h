@@ -41,7 +41,6 @@ namespace lwlog
 		using atomic_t = null_atomic<T>;
 		using mutex_t = null_mutex;
 		using lock_t = std::lock_guard<null_mutex>;
-		using concurrency_model_policy = spsc_model_policy;
 	};
 
 	struct multi_threaded_policy
@@ -50,6 +49,5 @@ namespace lwlog
 		using atomic_t = std::atomic<T>;
 		using mutex_t = std::mutex;
 		using lock_t = std::lock_guard<std::mutex>;
-		using concurrency_model_policy = mpsc_model_policy;
 	};
 }

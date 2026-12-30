@@ -1,9 +1,10 @@
+#include "log_policy.h"
 #pragma once
 
 namespace lwlog
 {
-    template<typename BufferLimits, typename ConcurrencyModelPolicy, typename... Args>
-    void synchronous_policy::log(backend<BufferLimits, ConcurrencyModelPolicy>& backend, 
+    template<typename BufferLimits, typename ThreadingPolicy, typename... Args>
+    void synchronous_policy::log(backend<BufferLimits, ThreadingPolicy>& backend,
         std::string_view message, level log_level, const details::source_meta& meta, Args&&... args)
     {
         if constexpr (sizeof...(args) != 0)
@@ -30,8 +31,8 @@ namespace lwlog
         }
     }
 
-    template<typename BufferLimits, typename ConcurrencyModelPolicy>
-    void synchronous_policy::log(backend<BufferLimits, ConcurrencyModelPolicy>& backend, std::string_view message)
+    template<typename BufferLimits, typename ThreadingPolicy>
+    void synchronous_policy::log(backend<BufferLimits, ThreadingPolicy>& backend, std::string_view message)
     {
         for (const auto& sink : backend.sink_storage)
         {
@@ -40,9 +41,9 @@ namespace lwlog
     }
 
     template<typename OverflowPolicy, std::size_t Capacity, std::uint64_t ThreadAffinity>
-    template<typename BufferLimits, typename ConcurrencyModelPolicy>
+    template<typename BufferLimits, typename ThreadingPolicy>
     struct asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::backend<
-        BufferLimits, ConcurrencyModelPolicy>::queue_item
+        BufferLimits, ThreadingPolicy>::queue_item
     {
         queue_item() = default;
         template<typename... Args>
@@ -62,10 +63,10 @@ namespace lwlog
     };
 
     template<typename OverflowPolicy, std::size_t Capacity, std::uint64_t ThreadAffinity>
-    template<typename BufferLimits, typename ConcurrencyModelPolicy>
+    template<typename BufferLimits, typename ThreadingPolicy>
     template<typename... Args>
     asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::backend<
-        BufferLimits, ConcurrencyModelPolicy>::queue_item::queue_item(const details::source_meta& meta, 
+        BufferLimits, ThreadingPolicy>::queue_item::queue_item(const details::source_meta& meta, 
             std::string_view message, level log_level, std::uint8_t topic_index, 
             details::os::async_timestamp timestamp, std::uint64_t thread_id, Args&&... args)
         : meta{ meta }
@@ -79,10 +80,9 @@ namespace lwlog
     }
 
     template<typename OverflowPolicy, std::size_t Capacity, std::uint64_t ThreadAffinity>
-    template<typename BufferLimits, typename ConcurrencyModelPolicy>
+    template<typename BufferLimits, typename ThreadingPolicy>
     void asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::process_item(
-        backend<BufferLimits, ConcurrencyModelPolicy>& backend, 
-        const queue_item_t<BufferLimits, ConcurrencyModelPolicy>& item)
+        backend<BufferLimits, ThreadingPolicy>& backend, const queue_item_t<BufferLimits, ThreadingPolicy>& item)
     {
         std::string_view message{ item.message };
         const auto arg_count{ item.captured_args.count() };
@@ -118,36 +118,38 @@ namespace lwlog
     }
 
     template<typename OverflowPolicy, std::size_t Capacity, std::uint64_t ThreadAffinity>
-    template<typename BufferLimits, typename ConcurrencyModelPolicy>
-    void asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::init(
-        backend<BufferLimits, ConcurrencyModelPolicy>& backend)
+    template<typename BufferLimits, typename ThreadingPolicy>
+    void asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::init(backend<BufferLimits, ThreadingPolicy>& backend)
     {
         backend.shutdown.store(false, std::memory_order_relaxed);
 
         backend.worker_thread = std::thread([&backend]() 
             {
-                if (ThreadAffinity != default_thread_affinity)
+                if constexpr (ThreadAffinity != default_thread_affinity)
                 {
                     details::os::set_thread_affinity(ThreadAffinity);
                 }
 
                 details::adaptive_waiter<4000, 10000> adaptive_waiter;
 
-                while (!backend.shutdown.load(std::memory_order_relaxed) || !backend.queue.is_empty())
+                auto consume{ 
+                    [&backend](const auto& item)
+                    {
+                        asynchronous_policy::process_item(backend, item);
+                    } 
+                };
+
+                for (;;)
                 {
-                    bool consumed_any{ false };
+                    const bool stopping{ backend.shutdown.load(std::memory_order_acquire) };
 
-                    while (backend.queue.template try_consume_batch<8>(
-                        [&backend, &consumed_any](const queue_item_t<BufferLimits, ConcurrencyModelPolicy>& item)
-                        {
-                            consumed_any = true;
-                            asynchronous_policy::process_item(backend, item);
-                        }))
-                    {}
-
-                    if (consumed_any)
+                    if (backend.queue.template try_consume_batch<8>(consume))
                     {
                         adaptive_waiter.reset();
+                    }
+                    else if (stopping)
+                    {
+                        break;
                     }
                     else
                     {
@@ -158,8 +160,8 @@ namespace lwlog
     }
 
     template<typename OverflowPolicy, std::size_t Capacity, std::uint64_t ThreadAffinity>
-    template<typename BufferLimits, typename ConcurrencyModelPolicy, typename... Args>
-    void asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::log(backend<BufferLimits, ConcurrencyModelPolicy>& backend, 
+    template<typename BufferLimits, typename ThreadingPolicy, typename... Args>
+    void asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::log(backend<BufferLimits, ThreadingPolicy>& backend, 
         std::string_view message, level log_level, const details::source_meta& meta, Args&&... args)
     {
         const auto timestamp{ backend.clock.capture() };
@@ -169,18 +171,18 @@ namespace lwlog
     }
 
     template<typename OverflowPolicy, std::size_t Capacity, std::uint64_t ThreadAffinity>
-    template<typename BufferLimits, typename ConcurrencyModelPolicy>
+    template<typename BufferLimits, typename ThreadingPolicy>
     void asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::log(
-        backend<BufferLimits, ConcurrencyModelPolicy>& backend, std::string_view message)
+        backend<BufferLimits, ThreadingPolicy>& backend, std::string_view message)
     {
         backend.queue.enqueue(details::source_meta{}, message, level{}, std::uint8_t{}, details::os::async_timestamp{}, std::uint64_t{});
     }
 
     template<typename OverflowPolicy, std::size_t Capacity, std::uint64_t ThreadAffinity>
-    template<typename BufferLimits, typename ConcurrencyModelPolicy>
-    asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::backend<BufferLimits, ConcurrencyModelPolicy>::~backend()
+    template<typename BufferLimits, typename ThreadingPolicy>
+    asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::backend<BufferLimits, ThreadingPolicy>::~backend()
     {
-        shutdown.store(true, std::memory_order_relaxed);
+        shutdown.store(true, std::memory_order_release);
 
         if (worker_thread.joinable())
         {

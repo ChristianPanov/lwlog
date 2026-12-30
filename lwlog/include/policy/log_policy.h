@@ -3,6 +3,7 @@
 #include "level.h"
 #include "sinks/sink.h"
 #include "details/bounded_queue/bounded_queue.h"
+#include "details/bounded_queue/producer_queues.h"
 #include "details/source_meta.h"
 #include "details/topic_registry.h"
 #include "details/adaptive_waiter.h"
@@ -14,11 +15,11 @@
 namespace lwlog
 {
 	inline constexpr std::uint64_t default_thread_affinity{ 0xFFFFFFFFFFFFFFFF };
-	inline constexpr std::size_t default_async_queue_size{ 1024 };
+	inline constexpr std::size_t default_async_queue_size{ 256 };
 
 	struct synchronous_policy
 	{
-		template<typename BufferLimits, typename ConcurrencyModelPolicy>
+		template<typename BufferLimits, typename ThreadingPolicy>
 		struct backend
 		{
 			details::memory_buffer<BufferLimits::message> message_buffer;
@@ -27,15 +28,15 @@ namespace lwlog
 			details::topic_registry topics;
 		};
 
-		template<typename BufferLimits, typename ConcurrencyModelPolicy>
-		static void init(backend<BufferLimits, ConcurrencyModelPolicy>&) {}
+		template<typename BufferLimits, typename ThreadingPolicy>
+		static void init(backend<BufferLimits, ThreadingPolicy>&) {}
 
-		template<typename BufferLimits, typename ConcurrencyModelPolicy, typename... Args>
-		static void log(backend<BufferLimits, ConcurrencyModelPolicy>& backend, std::string_view message,
+		template<typename BufferLimits, typename ThreadingPolicy, typename... Args>
+		static void log(backend<BufferLimits, ThreadingPolicy>& backend, std::string_view message,
 			level log_level, const details::source_meta& meta, Args&&... args);
 
-		template<typename BufferLimits, typename ConcurrencyModelPolicy>
-		static void log(backend<BufferLimits, ConcurrencyModelPolicy>& backend, std::string_view message);
+		template<typename BufferLimits, typename ThreadingPolicy>
+		static void log(backend<BufferLimits, ThreadingPolicy>& backend, std::string_view message);
 	};
 
 	template<
@@ -45,9 +46,12 @@ namespace lwlog
 	> 
 	struct asynchronous_policy
 	{
-		template<typename BufferLimits, typename ConcurrencyModelPolicy>
+		template<typename BufferLimits, typename ThreadingPolicy>
 		struct backend
 		{
+			struct queue_item;
+			using queue_type = details::bounded_queue<Capacity, queue_item, OverflowPolicy>;
+
 			~backend();
 
 			details::memory_buffer<BufferLimits::message> message_buffer;
@@ -60,33 +64,31 @@ namespace lwlog
 			std::atomic_bool shutdown;
 			std::thread worker_thread;
 
-			struct queue_item;
-			details::bounded_queue<
-				Capacity, 
-				queue_item,
-				OverflowPolicy,
-				ConcurrencyModelPolicy
+			std::conditional_t<
+				std::is_same_v<ThreadingPolicy, single_threaded_policy>,
+				queue_type,
+                details::producer_queues<queue_type>
 			> queue;
 		};
 
-		template<typename BufferLimits, typename ConcurrencyModelPolicy>
+		template<typename BufferLimits, typename ThreadingPolicy>
 		using queue_item_t = typename asynchronous_policy<OverflowPolicy, Capacity, ThreadAffinity>::
-			backend<BufferLimits, ConcurrencyModelPolicy>::queue_item;
+			backend<BufferLimits, ThreadingPolicy>::queue_item;
 
-		template<typename BufferLimits, typename ConcurrencyModelPolicy>
-		static void init(backend<BufferLimits, ConcurrencyModelPolicy>& backend);
+		template<typename BufferLimits, typename ThreadingPolicy>
+		static void init(backend<BufferLimits, ThreadingPolicy>& backend);
 
-		template<typename BufferLimits, typename ConcurrencyModelPolicy, typename... Args>
-		static void log(backend<BufferLimits, ConcurrencyModelPolicy>& backend, std::string_view message,
+		template<typename BufferLimits, typename ThreadingPolicy, typename... Args>
+		static void log(backend<BufferLimits, ThreadingPolicy>& backend, std::string_view message,
 			level log_level, const details::source_meta& meta, Args&&... args);
 
-		template<typename BufferLimits, typename ConcurrencyModelPolicy>
-		static void log(backend<BufferLimits, ConcurrencyModelPolicy>& backend, std::string_view message);
+		template<typename BufferLimits, typename ThreadingPolicy>
+		static void log(backend<BufferLimits, ThreadingPolicy>& backend, std::string_view message);
 
 	private:
-		template<typename BufferLimits, typename ConcurrencyModelPolicy>
-		static void process_item(backend<BufferLimits, ConcurrencyModelPolicy>& backend, 
-			const queue_item_t<BufferLimits, ConcurrencyModelPolicy>& item);
+		template<typename BufferLimits, typename ThreadingPolicy>
+		static void process_item(backend<BufferLimits, ThreadingPolicy>& backend, 
+			const queue_item_t<BufferLimits, ThreadingPolicy>& item);
 	};
 }
 

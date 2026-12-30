@@ -8,7 +8,7 @@
 
 namespace lwlog::details
 {
-    template<std::size_t Capacity, typename T, typename OverflowPolicy, typename ConcurrencyModelPolicy>
+    template<std::size_t Capacity, typename T, typename OverflowPolicy>
     struct bounded_queue
     {
         static_assert(Capacity && (Capacity & (Capacity - 1)) == 0, "Capacity must be a power of 2");
@@ -25,9 +25,8 @@ namespace lwlog::details
         bool is_empty() const;
 
     private:
-        template<typename... Args> bool try_enqueue(std::size_t write_index, Args&&... args);
-        template<typename... Args> void enqueue_impl([[maybe_unused]] spsc_model_policy, Args&&... args);
-        template<typename... Args> void enqueue_impl([[maybe_unused]] mpsc_model_policy, Args&&... args);
+        template<typename... Args> 
+        bool try_enqueue(std::size_t write_index, Args&&... args);
 
     private:
         bounded_queue_storage<T, Capacity> m_storage;
@@ -37,8 +36,6 @@ namespace lwlog::details
 
         alignas(cache_line_size) std::atomic_size_t m_read_index{};
         std::size_t m_cached_write_index{};
-
-        alignas(cache_line_size) std::atomic_flag m_mpsc_lock{ ATOMIC_FLAG_INIT };
     };
 }
 
