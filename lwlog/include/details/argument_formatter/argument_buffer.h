@@ -56,7 +56,7 @@ namespace lwlog::details::log_args
     };
 
     template<typename BufferLimits>
-    using captured_args = argument_buffer<BufferLimits::arg_count * (BufferLimits::argument + 3)>;
+    using captured_args = argument_buffer<BufferLimits::argument>;
 }
 
 #include "argument_buffer_impl.h"
