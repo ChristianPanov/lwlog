@@ -14,8 +14,6 @@ namespace lwlog::details::pattern_executor
 
         const char* pattern_src{};
 
-        char* conversion_buffer;
-
         const details::custom_field* custom_fields{};
     };
 }

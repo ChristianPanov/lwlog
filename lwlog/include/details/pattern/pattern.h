@@ -31,8 +31,6 @@ namespace lwlog::details
 		details::memory_buffer<BufferLimits::pattern> m_pattern_src;
 		details::memory_buffer<BufferLimits::pattern> m_out;
 
-		char m_conv_buffer[BufferLimits::conversion];
-
 	private:
 		std::vector<custom_field> m_custom_fields;
 		pattern_bytecode::instruction_list m_instructions;

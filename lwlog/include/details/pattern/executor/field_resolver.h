@@ -8,267 +8,237 @@
 
 namespace lwlog::details::pattern_executor
 {
+	inline constexpr std::size_t custom_field_capacity{ 64 };
+
 	template<typename BufferLimits>
-	std::string_view resolve_field(pattern_bytecode::builtin_field field, char* conv, const record& record)
+	void write_custom_field(pattern_context<BufferLimits>& ctx, const custom_field& field)
 	{
+		ctx.out.template append_formatted<custom_field_capacity>(
+			[&field](char* dst, std::size_t capacity)
+			{
+				return field.format_fn(field.value, dst, capacity);
+			});
+	}
+
+	template<std::size_t Width, typename Buffer>
+	void write_fixed_digits(Buffer& out, std::size_t value)
+	{
+		out.template append_fixed<Width>([value](char* dst)
+			{
+				os::datetime::timestamp_builder(dst)
+					.template append<Width>(value);
+			});
+	}
+
+	template<typename BufferLimits>
+	void write_field(pattern_context<BufferLimits>& ctx, pattern_bytecode::builtin_field field)
+	{
+		const auto& record{ ctx.log_record };
+		const auto& time_point{ record.time_point };
+		auto& out{ ctx.out };
+
 		switch (field)
 		{
 		case pattern_bytecode::builtin_field::level:
 		{
-			return level_details::to_string(record.log_level);
+            out.append(level_details::to_string(record.log_level));
+			break;
 		}
 		case pattern_bytecode::builtin_field::message:
 		{
-			return record.message;
+			out.append(record.message);
+			break;
 		}
 		case pattern_bytecode::builtin_field::thread_id:
 		{
-			const auto size{ convert_to_chars(conv, BufferLimits::conversion, 
-				record.execution_context.thread_id) };
-			return { conv, size };
+            out.append_number(record.execution_context.thread_id);
+			break;
 		}
 		case pattern_bytecode::builtin_field::process_id:
 		{
-			const auto size{ convert_to_chars(conv, BufferLimits::conversion, 
-				record.execution_context.process_id) };
-			return { conv, size };
+			out.append_number(record.execution_context.process_id);
+			break;
 		}
 		case pattern_bytecode::builtin_field::line:
 		{
-			const auto size{ convert_to_chars(conv, BufferLimits::conversion,  
-				record.meta.line()) };
-			return { conv, size };
+			out.append_number(record.meta.line());
+			break;
 		}
 		case pattern_bytecode::builtin_field::file:
 		{
-			return record.meta.file_name();
+            out.append(record.meta.file_name());
+            break;
 		}
 		case pattern_bytecode::builtin_field::path:
 		{
-			return record.meta.file_path();
+			out.append(record.meta.file_path());
+			break;
 		}
 		case pattern_bytecode::builtin_field::function:
 		{
-			return record.meta.function_name();
+            out.append(record.meta.function_name());
+            break;
 		}
 		case pattern_bytecode::builtin_field::topic:
 		{
-			return record.topics.topics()[record.topic_index];
+			out.append(record.topics.topics()[record.topic_index]);
+			break;
 		}
 		case pattern_bytecode::builtin_field::full_topic:
 		{
-			return record.topics.full_topic(record.topic_index);
+			out.append(record.topics.full_topic(record.topic_index));
+			break;
 		}
 		case pattern_bytecode::builtin_field::date:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<4>(time_point.year)
-				.separate('-')
-				.template append<2>(time_point.month)
-				.separate('-')
-				.template append<2>(time_point.day)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			out.template append_fixed<10>([&time_point](char* dst) 
+				{
+					os::datetime::timestamp_builder(dst)
+						.template append<4>(time_point.year)
+						.separate('-')
+						.template append<2>(time_point.month)
+						.separate('-')
+						.template append<2>(time_point.day);
+				});
+			break;
 		}
 		case pattern_bytecode::builtin_field::date_short:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<2>(time_point.month)
-				.separate('/')
-				.template append<2>(time_point.day)
-				.separate('/')
-				.template append<2>(time_point.year % 100)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			out.template append_fixed<8>([&time_point](char* dst) 
+				{
+					os::datetime::timestamp_builder(dst)
+						.template append<2>(time_point.month)
+						.separate('/')
+						.template append<2>(time_point.day)
+						.separate('/')
+						.template append<2>(time_point.year % 100);
+				});
+			break;
 		}
 		case pattern_bytecode::builtin_field::year:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<4>(time_point.year)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+            write_fixed_digits<4>(out, time_point.year);
+			break;
 		}
 		case pattern_bytecode::builtin_field::year_short:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<2>(time_point.year % 100)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			write_fixed_digits<2>(out, time_point.year % 100);
+			break;
 		}
 		case pattern_bytecode::builtin_field::month:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<2>(time_point.month)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			write_fixed_digits<2>(out, time_point.month);
+			break;
 		}
 		case pattern_bytecode::builtin_field::month_name:
 		{
-			return os::datetime::month_name[record.time_point.month - 1];
+			out.append(os::datetime::month_name[time_point.month - 1]);
+			break;
+
 		}
 		case pattern_bytecode::builtin_field::month_name_short:
 		{
-			return os::datetime::month_name_short[record.time_point.month - 1];
+			out.append(os::datetime::month_name_short[time_point.month - 1]);
+			break;
 		}
 		case pattern_bytecode::builtin_field::day:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<2>(time_point.day)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			write_fixed_digits<2>(out, time_point.day);
+			break;
 		}
 		case pattern_bytecode::builtin_field::weekday:
 		{
-			return os::datetime::weekday_name[record.time_point.weekday];
+			out.append(os::datetime::weekday_name[time_point.weekday]);
+			break;
 		}
 		case pattern_bytecode::builtin_field::weekday_short:
 		{
-			return os::datetime::weekday_name_short[record.time_point.weekday];
+			out.append(os::datetime::weekday_name_short[time_point.weekday]);
+			break;
 		}
 		case pattern_bytecode::builtin_field::time:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<2>(time_point.hour)
-				.separate(':')
-				.template append<2>(time_point.minute)
-				.separate(':')
-				.template append<2>(time_point.second)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			out.template append_fixed<8>([&time_point](char* dst)
+				{
+					os::datetime::timestamp_builder(dst)
+						.template append<2>(time_point.hour)
+						.separate(':')
+						.template append<2>(time_point.minute)
+						.separate(':')
+						.template append<2>(time_point.second);
+				});
+			break;
 		}
 		case pattern_bytecode::builtin_field::hour_clock_24:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<2>(time_point.hour)
-				.separate(':')
-				.template append<2>(time_point.minute)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			out.template append_fixed<5>([&time_point](char* dst)
+				{
+					os::datetime::timestamp_builder(dst)
+						.template append<2>(time_point.hour)
+						.separate(':')
+						.template append<2>(time_point.minute);
+				});
+			break;
 		}
 		case pattern_bytecode::builtin_field::hour_clock_12:
 		{
-			const auto& time_point{ record.time_point };
-
 			const auto hour_12{ os::datetime::to_12h(time_point.hour) };
 
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<2>(hour_12)
-				.separate(':')
-				.template append<2>(time_point.minute)
-				.separate(':')
-				.template append<2>(time_point.second)
-				.append_ampm(time_point.hour)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			out.template append_fixed<10>([&time_point, &hour_12](char* dst)
+				{
+					os::datetime::timestamp_builder(dst)
+						.template append<2>(hour_12)
+						.separate(':')
+						.template append<2>(time_point.minute)
+						.separate(':')
+						.template append<2>(time_point.second)
+						.append_ampm(time_point.hour);
+				});
+			break;
 		}
 		case pattern_bytecode::builtin_field::ampm:
 		{
-			const auto& time_point{ record.time_point };
-
 			const char* const ampm{ (time_point.hour >= 12) ? "pm" : "am" };
 
-			return { ampm, 2 };
+            out.append(ampm, 2);
+
+			break;
 		}
 		case pattern_bytecode::builtin_field::hour_24:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<2>(time_point.hour)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+            write_fixed_digits<2>(out, time_point.hour);
+			break;
 		}
 		case pattern_bytecode::builtin_field::hour_12:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto hour_12{ os::datetime::to_12h(time_point.hour) };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<2>(hour_12)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			write_fixed_digits<2>(out, os::datetime::to_12h(time_point.hour));
+			break;
 		}
 		case pattern_bytecode::builtin_field::minute:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<2>(time_point.minute)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			write_fixed_digits<2>(out, time_point.minute);
+			break;
 		}
 		case pattern_bytecode::builtin_field::second:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<2>(time_point.second)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			write_fixed_digits<2>(out, time_point.second);
+			break;
 		}
 		case pattern_bytecode::builtin_field::millisecond:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<3>(time_point.millisecond)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			write_fixed_digits<3>(out, time_point.millisecond);
+			break;
 		}
 		case pattern_bytecode::builtin_field::microsecond:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<6>(time_point.microsecond)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			write_fixed_digits<6>(out, time_point.microsecond);
+			break;
 		}
 		case pattern_bytecode::builtin_field::nanosecond:
 		{
-			const auto& time_point{ record.time_point };
-
-			const auto timestamp{ os::datetime::timestamp_builder(conv)
-				.template append<9>(time_point.nanosecond)
-			};
-
-			return { timestamp.data(), timestamp.size() };
+			write_fixed_digits<9>(out, time_point.nanosecond);
+			break;
 		}
-
-		default:
-			return { "", 0 };
 		}
 	}
 }

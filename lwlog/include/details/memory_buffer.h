@@ -30,6 +30,14 @@ namespace lwlog::details
         template<typename T>
         void append_number(T value);
 
+        template<std::size_t Size, typename Fn>
+        void append_fixed(Fn&& write);
+
+        template<std::size_t MaxSize, typename Fn>
+        void append_formatted(Fn&& write);
+
+        void insert(std::size_t position, char ch, std::size_t count);
+
         void reset();
 
     public:

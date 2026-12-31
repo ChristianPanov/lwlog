@@ -21,7 +21,6 @@ namespace lwlog
 		static constexpr std::size_t pattern{ PatternLimit::Value };
 		static constexpr std::size_t message{ MessageLimit::Value };
 		static constexpr std::size_t argument{ ArgumentLimit::Value };
-		static constexpr std::size_t conversion{ 64 };
 	};
 
 	using default_pattern_limit = pattern_limit<256>;

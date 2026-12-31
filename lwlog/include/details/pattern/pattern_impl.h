@@ -13,7 +13,6 @@ namespace lwlog::details
 			m_out, 
 			record,
 			m_pattern_src.c_str(),
-			m_conv_buffer,
             m_custom_fields.data()
 		};
 

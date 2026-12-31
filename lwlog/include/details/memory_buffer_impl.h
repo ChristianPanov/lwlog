@@ -16,7 +16,6 @@ namespace lwlog::details
         if (m_buffer != m_inline_buffer)
         {
             delete[] m_buffer;
-            m_buffer = nullptr;
         }
     }
 
@@ -25,20 +24,11 @@ namespace lwlog::details
     {
         char* const new_buffer{ new char[new_capacity] };
 
-        if (!new_buffer)
-        {
-            return;
-        }
-
-        if (m_size > 0)
-        {
-            std::memcpy(new_buffer, m_buffer, m_size);
-        }
+        std::memcpy(new_buffer, m_buffer, m_size);
 
         if (m_buffer != m_inline_buffer)
         {
             delete[] m_buffer;
-            m_buffer = nullptr;
         }
 
         m_buffer = new_buffer;
@@ -127,6 +117,44 @@ namespace lwlog::details
         }
 
         m_size = static_cast<std::size_t>(result.ptr - m_buffer);
+    }
+
+    template<std::size_t Capacity>
+    template<std::size_t Size, typename Fn>
+    void memory_buffer<Capacity>::append_fixed(Fn&& write)
+    {
+        memory_buffer<Capacity>::ensure_capacity(Size);
+
+        write(m_buffer + m_size);
+
+        m_size += Size;
+    }
+
+    template<std::size_t Capacity>
+    template<std::size_t MaxSize, typename Fn>
+    void memory_buffer<Capacity>::append_formatted(Fn&& write)
+    {
+        memory_buffer<Capacity>::ensure_capacity(MaxSize);
+
+        const std::size_t written{ write(m_buffer + m_size, MaxSize) };
+
+        m_size += written;
+    }
+
+    template<std::size_t Capacity>
+    void memory_buffer<Capacity>::insert(std::size_t position, char ch, std::size_t count)
+    {
+        if (count == 0)
+        {
+            return;
+        }
+
+        memory_buffer<Capacity>::ensure_capacity(count);
+
+        std::memmove(m_buffer + position + count, m_buffer + position, m_size - position);
+        std::memset(m_buffer + position, ch, count);
+
+        m_size += count;
     }
 
     template<std::size_t Capacity>
