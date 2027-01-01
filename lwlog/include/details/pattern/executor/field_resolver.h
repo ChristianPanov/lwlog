@@ -81,7 +81,7 @@ namespace lwlog::details::pattern_executor
 		}
 		case pattern_bytecode::builtin_field::topic:
 		{
-			out.append(record.topics.topics()[record.topic_index]);
+			out.append(record.topics.topic(record.topic_index));
 			break;
 		}
 		case pattern_bytecode::builtin_field::full_topic:

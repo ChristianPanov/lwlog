@@ -2,21 +2,37 @@
 
 namespace lwlog::details
 {
-    void topic_registry::set_separator(const char* separator)
+    void topic_registry::set_separator(std::string_view separator)
     {
         m_separator = separator;
     }
 
-    void topic_registry::start_topic(const char* topic)
+    void topic_registry::start_topic(std::string_view topic)
     {
-        m_topics.push_back(topic);
+        std::string full_name;
+        
+        if (m_topic_index != 0)
+        {
+            const auto& parent{ m_topics[m_topic_index] };
+
+            full_name.reserve(parent.full_name.size() + m_separator.size() + topic.size());
+
+            full_name.append(parent.full_name);
+            full_name.append(m_separator);
+        }
+
+        const auto name_offset{ static_cast<std::uint32_t>(full_name.size()) };
+
+        full_name.append(topic);
+
+        m_topics.push_back({ std::move(full_name), name_offset, m_topic_index });
 
         m_topic_index = static_cast<std::uint8_t>(m_topics.size() - 1);
     }
 
     void topic_registry::end_topic()
     {
-        m_topic_index -= 1;
+        m_topic_index = m_topics[m_topic_index].parent;
     }
 
     std::uint8_t topic_registry::topic_index() const
@@ -24,26 +40,15 @@ namespace lwlog::details
         return m_topic_index;
     }
 
-    const std::vector<std::string_view>& topic_registry::topics() const
+    std::string_view topic_registry::topic(std::uint8_t index) const
     {
-        return m_topics;
+        const auto& entry{ m_topics[index] };
+
+        return std::string_view{ entry.full_name }.substr(entry.name_offset);
     }
 
-    std::string topic_registry::full_topic(std::uint8_t topic_index) const
+    std::string_view topic_registry::full_topic(std::uint8_t topic_index) const
     {
-        std::string full_topic;
-
-        const auto end{ m_topics.cbegin() + topic_index + 1 };
-        for (auto it = m_topics.cbegin(); it != end; ++it)
-        {
-            full_topic.append(*it);
-
-            if ((it + 1) != end)
-            {
-                full_topic.append(m_separator);
-            }
-        }
-
-        return full_topic;
+        return  m_topics[topic_index].full_name;
     }
 }
