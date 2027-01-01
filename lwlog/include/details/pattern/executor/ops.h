@@ -1,7 +1,7 @@
 #pragma once
 
 #include "context.h"
-#include "field_resolver.h"
+#include "field_writer.h"
 #include "details/pattern/pattern_instruction.h"
 #include "details/terminal/sgr_table.h"
 
