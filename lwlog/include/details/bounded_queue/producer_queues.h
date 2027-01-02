@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+#include "details/os/os.h"
+
 namespace lwlog::details
 {
     template<typename Queue>
@@ -20,6 +22,8 @@ namespace lwlog::details
             bool can_remove() const;
             
             Queue queue;
+
+            os::execution_context execution_context;
 
             std::shared_ptr<std::atomic_bool> retirement_flag{
                 std::make_shared<std::atomic_bool>(false) 

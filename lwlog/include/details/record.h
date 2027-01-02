@@ -13,14 +13,14 @@ namespace lwlog::details
 		record(std::string_view message, level log_level, const source_meta& meta,
 			const topic_registry& topics, std::uint8_t topic_index, 
 			os::system_timestamp timestamp = os::time_point::query_system_timestamp(), 
-			std::uint64_t thread_id = os::cached_thread_id())
+			const os::execution_context& execution_context = {})
 			: message{ message }
 			, log_level{ log_level }
 			, meta{ meta }
 			, topics{ topics }
 			, topic_index{ topic_index }
 			, time_point{ timestamp }
-            , execution_context{ thread_id }
+            , execution_context{ execution_context }
 		{}
 
 	public:

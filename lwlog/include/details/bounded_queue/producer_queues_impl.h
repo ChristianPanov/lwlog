@@ -99,7 +99,14 @@ namespace lwlog::details
 
         for (auto it = m_active.begin(); it != m_active.end();)
         {
-            if (it->queue.template try_consume_batch<BatchSize>(consume))
+            const auto consume_item{
+                [&consume, &it](const auto& item)
+                {
+                    consume(item, it->execution_context);
+                }
+            };
+
+            if (it->queue.template try_consume_batch<BatchSize>(consume_item))
             {
                 consumed = true;
             }

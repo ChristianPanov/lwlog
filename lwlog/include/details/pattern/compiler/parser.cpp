@@ -433,6 +433,7 @@ namespace lwlog::details::pattern_compiler
         case flag::level.shortened:         out = pattern_bytecode::builtin_field::level;         return true;
         case flag::message.shortened:       out = pattern_bytecode::builtin_field::message;       return true;
         case flag::thread_id.shortened:     out = pattern_bytecode::builtin_field::thread_id;     return true;
+        case flag::thread_name.shortened:   out = pattern_bytecode::builtin_field::thread_name;   return true;
         case flag::process_id.shortened:    out = pattern_bytecode::builtin_field::process_id;    return true;
         case flag::line.shortened:          out = pattern_bytecode::builtin_field::line;          return true;
         case flag::file.shortened:          out = pattern_bytecode::builtin_field::file;          return true;
@@ -452,8 +453,8 @@ namespace lwlog::details::pattern_compiler
         case flag::weekday.shortened:           out = pattern_bytecode::builtin_field::weekday;       return true;
         case flag::weekday_short.shortened:     out = pattern_bytecode::builtin_field::weekday_short; return true;
         case flag::time.shortened:              out = pattern_bytecode::builtin_field::time;          return true;
-        case flag::hour_clock_24.shortened:     out = pattern_bytecode::builtin_field::hour_clock_24; return true;
-        case flag::hour_clock_12.shortened:     out = pattern_bytecode::builtin_field::hour_clock_12; return true;
+        case flag::clock_24.shortened:          out = pattern_bytecode::builtin_field::clock_24;      return true;
+        case flag::clock_12.shortened:          out = pattern_bytecode::builtin_field::clock_12;      return true;
         case flag::ampm.shortened:              out = pattern_bytecode::builtin_field::ampm;          return true;
         case flag::hour_24.shortened:           out = pattern_bytecode::builtin_field::hour_24;       return true;
         case flag::hour_12.shortened:           out = pattern_bytecode::builtin_field::hour_12;       return true;
@@ -471,6 +472,7 @@ namespace lwlog::details::pattern_compiler
         if (name == flag::level.verbose)            { out = pattern_bytecode::builtin_field::level;             return true; }
         else if (name == flag::message.verbose)     { out = pattern_bytecode::builtin_field::message;           return true; }
         else if (name == flag::thread_id.verbose)   { out = pattern_bytecode::builtin_field::thread_id;         return true; }
+        else if (name == flag::thread_name.verbose) { out = pattern_bytecode::builtin_field::thread_name;       return true; }
         else if (name == flag::process_id.verbose)  { out = pattern_bytecode::builtin_field::process_id;        return true; }
         else if (name == flag::line.verbose)        { out = pattern_bytecode::builtin_field::line;              return true; }
         else if (name == flag::file.verbose)        { out = pattern_bytecode::builtin_field::file;              return true; }
@@ -490,8 +492,8 @@ namespace lwlog::details::pattern_compiler
         else if (name == flag::weekday.verbose)             { out = pattern_bytecode::builtin_field::weekday;           return true; }
         else if (name == flag::weekday_short.verbose)       { out = pattern_bytecode::builtin_field::weekday_short;     return true; }
         else if (name == flag::time.verbose)                { out = pattern_bytecode::builtin_field::time;              return true; }
-        else if (name == flag::hour_clock_24.verbose)       { out = pattern_bytecode::builtin_field::hour_clock_24;     return true; }
-        else if (name == flag::hour_clock_12.verbose)       { out = pattern_bytecode::builtin_field::hour_clock_12;     return true; }
+        else if (name == flag::clock_24.verbose)            { out = pattern_bytecode::builtin_field::clock_24;          return true; }
+        else if (name == flag::clock_12.verbose)            { out = pattern_bytecode::builtin_field::clock_12;          return true; }
         else if (name == flag::ampm.verbose)                { out = pattern_bytecode::builtin_field::ampm;              return true; }
         else if (name == flag::hour_24.verbose)             { out = pattern_bytecode::builtin_field::hour_24;           return true; }
         else if (name == flag::hour_12.verbose)             { out = pattern_bytecode::builtin_field::hour_12;           return true; }

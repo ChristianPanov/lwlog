@@ -14,6 +14,8 @@
 	#include <mach/thread_policy.h>
 #endif
 
+#include "details/thread_name.h"
+
 namespace lwlog::details::os
 {
 	std::uint64_t get_thread_id();
@@ -26,6 +28,7 @@ namespace lwlog::details::os
 	{
 		std::uint64_t thread_id{ cached_thread_id() };
 		std::uint64_t process_id{ cached_process_id() };
+        std::string_view thread_name{ get_thread_name() };
 	};
 
 	void set_thread_affinity(std::uint64_t affinity_mask);

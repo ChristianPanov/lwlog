@@ -54,6 +54,11 @@ namespace lwlog::details::pattern_executor
             out.append_number(record.execution_context.thread_id);
 			break;
 		}
+        case pattern_bytecode::builtin_field::thread_name:
+        {
+            out.append(record.execution_context.thread_name);
+            break;
+        }
 		case pattern_bytecode::builtin_field::process_id:
 		{
 			out.append_number(record.execution_context.process_id);
@@ -169,7 +174,7 @@ namespace lwlog::details::pattern_executor
 				});
 			break;
 		}
-		case pattern_bytecode::builtin_field::hour_clock_24:
+		case pattern_bytecode::builtin_field::clock_24:
 		{
 			out.template append_fixed<5>([&time_point](char* dst)
 				{
@@ -180,7 +185,7 @@ namespace lwlog::details::pattern_executor
 				});
 			break;
 		}
-		case pattern_bytecode::builtin_field::hour_clock_12:
+		case pattern_bytecode::builtin_field::clock_12:
 		{
 			const auto hour_12{ os::datetime::to_12h(time_point.hour) };
 

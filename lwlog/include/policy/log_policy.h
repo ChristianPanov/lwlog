@@ -60,6 +60,7 @@ namespace lwlog
 			details::topic_registry topics;
 
 			details::os::async_clock clock;
+			details::os::execution_context execution_context;
 
 			std::atomic_bool shutdown;
 			std::thread worker_thread;
@@ -85,10 +86,14 @@ namespace lwlog
 		template<typename BufferLimits, typename ThreadingPolicy>
 		static void log(backend<BufferLimits, ThreadingPolicy>& backend, std::string_view message);
 
-	private:
+	private:		
 		template<typename BufferLimits, typename ThreadingPolicy>
 		static void process_item(backend<BufferLimits, ThreadingPolicy>& backend, 
-			const queue_item_t<BufferLimits, ThreadingPolicy>& item);
+			const queue_item_t<BufferLimits, ThreadingPolicy>& item, 
+			const details::os::execution_context& execution_context);
+
+		template<typename BufferLimits, typename ThreadingPolicy>
+		static bool consume_batch(backend<BufferLimits, ThreadingPolicy>& backend);
 	};
 }
 

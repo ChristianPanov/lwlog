@@ -29,7 +29,9 @@ namespace lwlog::details::pattern_bytecode
     {
         level,
         message,
+
         thread_id,
+        thread_name,
         process_id,
 
         line,
@@ -54,8 +56,8 @@ namespace lwlog::details::pattern_bytecode
         weekday_short,
 
         time,
-        hour_clock_24,
-        hour_clock_12,
+        clock_24,
+        clock_12,
         ampm,
 
         hour_24,
